@@ -47,6 +47,11 @@
     permissions, lock screen, search, sync, Edge), Updates profiles
     tab (Recommended / Windows Default / Disable Updates), and the
     Install catalog grown from 12 to 31 apps in categories.
+    v7.1 (2026-12-05) — crash fix: the Updates status check and the
+    Undo service backup read a service property that does not exist
+    (StartType, not StartupType), so the window never opened on a
+    real PC. Both reads fixed; regression-tested with a mocked
+    service object under StrictMode.
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -98,7 +103,7 @@ function Show-WinSlimSplash {
     foreach ($line in $banner) { Write-Host $line -ForegroundColor Magenta }
     Write-Host '====WinSlim====' -ForegroundColor Magenta
     Write-Host '====Windows Debloat & Tweaks====' -ForegroundColor Magenta
-    Write-Host ("WinSlim v7 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
+    Write-Host ("WinSlim v7.1 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
 }
 Show-WinSlimSplash
 
@@ -403,7 +408,7 @@ function Backup-ServiceState {
     if ($script:BackupServices | Where-Object { $_.Name -eq $Name }) { return }
     $svc = Get-Service -Name $Name -ErrorAction SilentlyContinue
     if ($null -eq $svc) { return }
-    $script:BackupServices += @{ Name = $Name; StartupType = "$($svc.StartupType)"; Status = "$($svc.Status)" }
+    $script:BackupServices += @{ Name = $Name; StartupType = "$($svc.StartType)"; Status = "$($svc.Status)" }
 }
 
 function Backup-RemovedApp {
@@ -1691,7 +1696,7 @@ function Update-UpdatesStatus {
     try { $noAuto = (Get-ItemProperty -Path $script:UpdateAuKey -Name 'NoAutoUpdate' -ErrorAction Stop).NoAutoUpdate } catch { }
     try { $deferF = (Get-ItemProperty -Path $script:UpdatePolicyKey -Name 'DeferFeatureUpdatesPeriodInDays' -ErrorAction Stop).DeferFeatureUpdatesPeriodInDays } catch { }
     try { $deferQ = (Get-ItemProperty -Path $script:UpdatePolicyKey -Name 'DeferQualityUpdatesPeriodInDays' -ErrorAction Stop).DeferQualityUpdatesPeriodInDays } catch { }
-    if ($noAuto -eq 1 -or ($null -ne $svc -and "$($svc.StartupType)" -eq 'Disabled')) {
+    if ($noAuto -eq 1 -or ($null -ne $svc -and "$($svc.StartType)" -eq 'Disabled')) {
         $lbl.Text = 'Current: updates DISABLED (automatic updates off and/or the Windows Update service is disabled). Use Restore Defaults to undo.'
     } elseif ($null -ne $deferF -or $null -ne $deferQ) {
         $lbl.Text = "Current: Recommended-style deferral active (feature updates deferred $(if ($null -ne $deferF) { $deferF } else { '—' }) days, quality updates deferred $(if ($null -ne $deferQ) { $deferQ } else { '—' }) days)."
