@@ -8,6 +8,9 @@
     v4 (2026-12-05) — Undo: every change is backed up first (original
     registry values, service states, DNS, power plan, HPET) and can be
     restored from Home → Undo Last Changes.
+    v5 (2026-12-05) — Discord tab: trims Discord's RAM use (Hardware
+    Acceleration off, cache clear, no autostart) with a live RAM reading
+    and a Restart button. Settings are backed up, so Undo restores them.
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -256,8 +259,14 @@ function Backup-RemovedApp {
 
 function Add-MiscBackup {
     param([hashtable]$Entry)
+    # Dedupe by Kind (+ adapter for DNS). Use ContainsKey, not dot-access:
+    # under StrictMode, reading a missing key as a property throws.
+    $entryKey = $Entry.Kind
+    if ($Entry.ContainsKey('AdapterIndex')) { $entryKey += "|$($Entry.AdapterIndex)" }
     $dup = $script:BackupMisc | Where-Object {
-        $_.Kind -eq $Entry.Kind -and $_.AdapterIndex -eq $Entry.AdapterIndex
+        $k = $_.Kind
+        if ($_.ContainsKey('AdapterIndex')) { $k += "|$($_.AdapterIndex)" }
+        $k -eq $entryKey
     }
     if (-not $dup) { $script:BackupMisc += $Entry }
 }
@@ -352,6 +361,10 @@ function Undo-WinSlimBackup {
                 'Teredo' {
                     & netsh interface teredo set state default
                     if (Assert-ExitCode 'reset Teredo') { Write-Log 'Teredo reset to default' }
+                }
+                'DiscordSettings' {
+                    Copy-Item -Path $m.BackupFile -Destination $m.SettingsPath -Force
+                    Write-Log 'Discord settings.json restored from backup'
                 }
             }
             $restored++
@@ -938,6 +951,149 @@ function Install-WingetApp {
     else { Write-Log "winget exited $($p.ExitCode) for $DisplayName" 'WARN' }
 }
 
+# ---------------- Discord RAM saver ----------------
+# Discord is Electron (a Chromium browser in disguise), so it will never
+# be tiny — but these fixes trim the fat: no GPU process, no stale cache,
+# no autostart. Restarting Discord also clears the memory it leaks over
+# time. The overlay / GIF autoplay / Reduced Motion toggles live in
+# Discord's own settings store, not in a file — WinSlim cannot flip them,
+# so the Discord tab tells her where to find them instead.
+$script:DiscordTweaks = @(
+    @{ Id = 'discord-hwa-off';       Name = 'Discord: Hardware Acceleration off (less GPU memory)'; Checked = $true }
+    @{ Id = 'discord-cache-clear';   Name = 'Discord: Clear cache (Cache, Code Cache, GPUCache)';   Checked = $true }
+    @{ Id = 'discord-autostart-off'; Name = 'Discord: Do not start with Windows';                  Checked = $true }
+)
+
+function Get-DiscordRamMB {
+    try {
+        $procs = Get-Process -Name 'discord' -ErrorAction SilentlyContinue
+        if (-not $procs) { return 0 }
+        return [math]::Round((($procs | Measure-Object -Property WorkingSet64 -Sum).Sum / 1MB), 0)
+    } catch { return 0 }
+}
+
+function Get-DiscordAppDataPath {
+    Join-Path $env:APPDATA 'Discord'
+}
+
+function Stop-Discord {
+    # Returns $true if Discord was running (so the caller can restart it).
+    $procs = Get-Process -Name 'discord' -ErrorAction SilentlyContinue
+    if (-not $procs) { return $false }
+    try { Stop-Process -Name 'discord' -Force -ErrorAction Stop } catch { }
+    for ($i = 0; $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 500
+        if (-not (Get-Process -Name 'discord' -ErrorAction SilentlyContinue)) { break }
+    }
+    if (Get-Process -Name 'discord' -ErrorAction SilentlyContinue) {
+        Write-Log 'Discord did not close — cache/settings changes were skipped' 'WARN'
+    } else {
+        Write-Log 'Discord closed'
+    }
+    return $true
+}
+
+function Start-Discord {
+    $updater = Join-Path $env:LOCALAPPDATA 'Discord\Update.exe'
+    if (-not (Test-Path $updater)) {
+        Write-Log 'Discord updater not found — start Discord yourself' 'WARN'
+        return $false
+    }
+    Start-Process -FilePath $updater -ArgumentList '--processStart Discord.exe' | Out-Null
+    Write-Log 'Discord restarting...'
+    return $true
+}
+
+function Backup-DiscordSettings {
+    param([string]$SettingsPath)
+    if (-not (Test-Path $SettingsPath)) { return $null }
+    # The original is already backed up — a second copy would only hold the
+    # post-first-change state and could overwrite the original.
+    if ($script:BackupMisc | Where-Object { $_.Kind -eq 'DiscordSettings' }) { return $null }
+    $file = Join-Path $script:LogDir ("discord-settings-backup-{0:yyyyMMdd-HHmmss}.json" -f (Get-Date))
+    Copy-Item -Path $SettingsPath -Destination $file -Force
+    Add-MiscBackup @{ Kind = 'DiscordSettings'; BackupFile = $file; SettingsPath = $SettingsPath }
+    Write-Log "Discord settings backed up to $file"
+    return $file
+}
+
+function Set-DiscordSettingsKeys {
+    param([hashtable]$Keys)
+    $settingsPath = Join-Path (Get-DiscordAppDataPath) 'settings.json'
+    if (-not (Test-Path $settingsPath)) {
+        Write-Log 'Discord settings.json not found — is Discord installed?' 'WARN'
+        return $false
+    }
+    if (Get-Process -Name 'discord' -ErrorAction SilentlyContinue) {
+        Write-Log 'Discord is still running — settings change skipped (close it first)' 'WARN'
+        return $false
+    }
+    Backup-DiscordSettings -SettingsPath $settingsPath | Out-Null
+    try {
+        $settings = Get-Content -Path $settingsPath -Raw | ConvertFrom-Json
+    } catch {
+        Write-Log "could not read Discord settings.json: $($_.Exception.Message)" 'WARN'
+        return $false
+    }
+    foreach ($k in $Keys.Keys) {
+        $settings | Add-Member -NotePropertyName $k -NotePropertyValue $Keys[$k] -Force
+    }
+    $settings | ConvertTo-Json -Depth 5 | Set-Content -Path $settingsPath -Encoding UTF8
+    Write-Log ("Discord settings updated: " + (($Keys.Keys | ForEach-Object { "$_=$($Keys[$_])" }) -join ', '))
+    return $true
+}
+
+function Clear-DiscordCache {
+    $base = Get-DiscordAppDataPath
+    if (-not (Test-Path $base)) { Write-Log 'Discord folder not found — is Discord installed?' 'WARN'; return }
+    if (Get-Process -Name 'discord' -ErrorAction SilentlyContinue) {
+        Write-Log 'Discord is still running — cache clear skipped (close it first)' 'WARN'
+        return
+    }
+    $freed = 0; $removed = 0
+    foreach ($dir in @('Cache', 'Code Cache', 'GPUCache')) {
+        $p = Join-Path $base $dir
+        if (Test-Path $p) {
+            $size = (Get-ChildItem -Path $p -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+            try {
+                Remove-Item -Path $p -Recurse -Force -ErrorAction Stop
+                $freed += $size; $removed++
+            } catch { Write-Log "could not clear Discord $dir cache: $($_.Exception.Message)" 'WARN' }
+        }
+    }
+    Write-Log "Discord cache cleared ($removed folder(s), $([math]::Round($freed / 1MB, 1)) MB freed — deleted cache cannot be undone)"
+}
+
+function Set-DiscordAutostartOff {
+    $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    if (Test-Path $runKey) {
+        $hasValue = $null -ne (Get-ItemProperty -Path $runKey -Name 'Discord' -ErrorAction SilentlyContinue).Discord
+        if ($hasValue) {
+            Backup-RegValue -Path $runKey -Name 'Discord'
+            Remove-ItemProperty -Path $runKey -Name 'Discord' -ErrorAction SilentlyContinue
+            Write-Log 'Discord removed from Windows startup (Run key)'
+        } else {
+            Write-Log 'Discord was not in Windows startup (Run key) — nothing to remove'
+        }
+    }
+    Set-DiscordSettingsKeys @{ OPEN_ON_STARTUP = $false } | Out-Null
+}
+
+function Apply-DiscordTweak {
+    param([string]$Id, [switch]$DryRun)
+    if ($DryRun) { Write-Log "[DRY RUN] would apply Discord fix: $Id"; return }
+    switch ($Id) {
+        'discord-hwa-off' {
+            if (Set-DiscordSettingsKeys @{ HARDWARE_ACCELERATION = $false }) {
+                Write-Log 'Discord Hardware Acceleration turned off (restart Discord to take effect)'
+            }
+        }
+        'discord-cache-clear' { Clear-DiscordCache }
+        'discord-autostart-off' { Set-DiscordAutostartOff }
+        default { Write-Log "unknown discord tweak: $Id" 'WARN' }
+    }
+}
+
 # ---------------- restore point ----------------
 function New-WinSlimRestorePoint {
     try {
@@ -1110,6 +1266,7 @@ $xaml = @'
         <Button x:Name="NavDebloat" Style="{StaticResource NavButton}" Content="Debloat"/>
         <Button x:Name="NavTweaks" Style="{StaticResource NavButton}" Content="Tweaks"/>
         <Button x:Name="NavInstall" Style="{StaticResource NavButton}" Content="Install"/>
+        <Button x:Name="NavDiscord" Style="{StaticResource NavButton}" Content="Discord"/>
         <Button x:Name="NavLog" Style="{StaticResource NavButton}" Content="Log"/>
         <Button x:Name="BtnRestore" Style="{StaticResource GhostButton}" Content="Create Restore Point" Margin="0,24,0,0" HorizontalAlignment="Stretch"/>
         <TextBlock x:Name="LblAdmin" Text="Running as Administrator" FontSize="11" Foreground="#22C55E" Margin="4,14,0,0" TextWrapping="Wrap"/>
@@ -1235,6 +1392,36 @@ $xaml = @'
         </StackPanel>
       </Grid>
 
+      <!-- Discord -->
+      <Grid x:Name="PanelDiscord" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+          <TextBlock Text="Discord — RAM saver" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+          <TextBlock Text="Discord is a browser in disguise (Electron), so it will never be tiny — but these fixes trim the fat: no GPU process, no stale cache, no autostart. Restarting Discord also clears the memory it leaks over time." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
+          <TextBlock x:Name="LblDiscordRam" Text="Discord RAM: —" FontSize="14" FontWeight="SemiBold" Foreground="White" Margin="0,10,0,0"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="ListDiscord" Margin="0,0,8,0"/>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="BtnDiscordAll" Style="{StaticResource GhostButton}" Content="Select All"/>
+            <Button x:Name="BtnDiscordNone" Style="{StaticResource GhostButton}" Content="Clear"/>
+            <Button x:Name="BtnDiscordPreview" Style="{StaticResource GhostButton}" Content="Preview"/>
+            <Button x:Name="BtnDiscordRun" Style="{StaticResource AccentButton}" Content="Apply Selected"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+            <Button x:Name="BtnDiscordRestart" Style="{StaticResource GhostButton}" Content="Restart Discord"/>
+            <Button x:Name="BtnDiscordRefresh" Style="{StaticResource GhostButton}" Content="Refresh RAM Reading"/>
+          </StackPanel>
+          <TextBlock Text="Also flip these inside Discord itself (they live in Discord's own settings, not a file WinSlim can edit): Game Overlay off (Settings → Game Overlay), GIF autoplay off + animated emoji off (Settings → Accessibility), Reduced Motion on (Settings → Accessibility)." FontSize="12" Foreground="#9A9AB0" Margin="0,12,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Grid>
+
       <!-- Log -->
       <Grid x:Name="PanelLog" Grid.Row="0" Visibility="Collapsed">
         <Grid.RowDefinitions>
@@ -1313,6 +1500,7 @@ function New-ToggleRow {
 $script:DebloatToggles = @()
 $script:TweakToggles = @()
 $script:InstallToggles = @()
+$script:DiscordToggles = @()
 
 function Update-HomeCounts {
     $d = @($script:DebloatToggles | Where-Object { $_.IsChecked }).Count
@@ -1348,6 +1536,12 @@ foreach ($a in $script:InstallApps) {
     $script:InstallToggles += $row.Toggle
     [void]$listInstall.Children.Add($row.Card)
 }
+$listDiscord = $window.FindName('ListDiscord')
+foreach ($d in $script:DiscordTweaks) {
+    $row = New-ToggleRow -Title $d.Name -Detail '' -Checked $d.Checked
+    $script:DiscordToggles += $row.Toggle
+    [void]$listDiscord.Children.Add($row.Card)
+}
 
 # Navigation
 $panels = @{
@@ -1355,6 +1549,7 @@ $panels = @{
     Debloat = $window.FindName('PanelDebloat')
     Tweaks  = $window.FindName('PanelTweaks')
     Install = $window.FindName('PanelInstall')
+    Discord = $window.FindName('PanelDiscord')
     Log     = $window.FindName('PanelLog')
 }
 $navButtons = @{
@@ -1362,6 +1557,7 @@ $navButtons = @{
     Debloat = $window.FindName('NavDebloat')
     Tweaks  = $window.FindName('NavTweaks')
     Install = $window.FindName('NavInstall')
+    Discord = $window.FindName('NavDiscord')
     Log     = $window.FindName('NavLog')
 }
 
@@ -1372,6 +1568,7 @@ function Show-Panel {
         $navButtons[$key].Background = if ($key -eq $Name) { Convert-Brush '#2A2A3D' } else { Convert-Brush 'Transparent' }
         $navButtons[$key].Foreground = if ($key -eq $Name) { Convert-Brush '#FFFFFF' } else { Convert-Brush '#C9C9DA' }
     }
+    if ($Name -eq 'Discord') { Update-DiscordStats }
 }
 
 $statusLabel = $window.FindName('LblStatus')
@@ -1413,11 +1610,29 @@ function Update-UndoButton {
     }
 }
 
+function Update-DiscordStats {
+    # Discord fixes are per-user files + HKCU, so they do not need admin.
+    $lbl = $window.FindName('LblDiscordRam')
+    $base = Get-DiscordAppDataPath
+    if (-not (Test-Path $base)) {
+        $lbl.Text = 'Discord is not installed on this PC (no %AppData%\Discord folder).'
+        $window.FindName('BtnDiscordRun').IsEnabled = $false
+        $window.FindName('BtnDiscordRestart').IsEnabled = $false
+        return
+    }
+    $mb = Get-DiscordRamMB
+    if ($mb -gt 0) { $lbl.Text = "Discord is using $mb MB of RAM right now." }
+    else { $lbl.Text = 'Discord is not running right now.' }
+    $window.FindName('BtnDiscordRun').IsEnabled = $true
+    $window.FindName('BtnDiscordRestart').IsEnabled = $true
+}
+
 # ---------------- wiring ----------------
 $window.FindName('NavHome').Add_Click({ Show-Panel 'Home' })
 $window.FindName('NavDebloat').Add_Click({ Show-Panel 'Debloat' })
 $window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
+$window.FindName('NavDiscord').Add_Click({ Show-Panel 'Discord' })
 $window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
 $window.FindName('BtnHomeDebloat').Add_Click({ Show-Panel 'Debloat' })
 $window.FindName('BtnHomeTweaks').Add_Click({ Show-Panel 'Tweaks' })
@@ -1534,8 +1749,54 @@ $window.FindName('BtnInstallRun').Add_Click({
     $statusLabel.Text = "Done — $n app(s) processed. See the Log tab."
 })
 
+$window.FindName('BtnDiscordAll').Add_Click({ Set-TogglesChecked $script:DiscordToggles $true })
+$window.FindName('BtnDiscordNone').Add_Click({ Set-TogglesChecked $script:DiscordToggles $false })
+$window.FindName('BtnDiscordPreview').Add_Click({
+    Show-Panel 'Log'
+    for ($i = 0; $i -lt $script:DiscordToggles.Count; $i++) {
+        if ($script:DiscordToggles[$i].IsChecked) {
+            Apply-DiscordTweak -Id $script:DiscordTweaks[$i].Id -DryRun
+        }
+    }
+    Write-Log 'preview done — nothing was changed'
+    $statusLabel.Text = 'Preview done — see the Log tab.'
+})
+$window.FindName('BtnDiscordRun').Add_Click({
+    Show-Panel 'Log'
+    $wasRunning = Stop-Discord
+    $n = 0
+    for ($i = 0; $i -lt $script:DiscordToggles.Count; $i++) {
+        if ($script:DiscordToggles[$i].IsChecked) {
+            $id = $script:DiscordTweaks[$i].Id
+            try { Apply-DiscordTweak -Id $id }
+            catch { Write-Log "failed to apply Discord fix $id - $($_.Exception.Message)" 'WARN' }
+            $n++
+            $statusLabel.Text = "Applied $n Discord fix(es)..."
+            Pump-UI
+        }
+    }
+    Write-Log "discord fixes done ($n selected)"
+    $backupFile = Save-WinSlimBackup
+    Update-UndoButton
+    if ($wasRunning) { Start-Discord | Out-Null }
+    if ($backupFile) { $statusLabel.Text = "Done — $n Discord fix(es) applied. Backup saved; Undo on Home reverts the settings. Discord is restarting." }
+    else { $statusLabel.Text = "Done — $n Discord fix(es) applied. Discord is restarting." }
+    Update-DiscordStats
+})
+$window.FindName('BtnDiscordRestart').Add_Click({
+    $statusLabel.Text = 'Restarting Discord...'
+    Pump-UI
+    Stop-Discord | Out-Null
+    Start-Discord | Out-Null
+    Start-Sleep -Seconds 2
+    Update-DiscordStats
+    $statusLabel.Text = 'Discord restarted — see the Log tab.'
+})
+$window.FindName('BtnDiscordRefresh').Add_Click({ Update-DiscordStats })
+
 Show-Panel 'Home'
 Update-HomeCounts
 Update-UndoButton
+Update-DiscordStats
 [void]$window.ShowDialog()
 Write-Log 'WinSlim closed'
