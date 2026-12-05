@@ -4,6 +4,8 @@ A single-file PowerShell tool with a dark, modern window: a sidebar
 (Home, Debloat, Tweaks, Install, Log) and toggle switches for everything.
 Pick what you want, click Run, and it does it — with a log of everything.
 
+WinSlim prints a big magenta **WIN** banner in the PowerShell console while the window loads (v5.2), then the dark sidebar window opens. The console stays open behind WinSlim while it runs — that's normal, it is the window WinSlim runs inside.
+
 ## What it does
 
 | Tab | What it does |
