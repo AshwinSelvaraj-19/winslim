@@ -54,6 +54,19 @@
     StartupApproved values are backed up with Backup-RegValue
     before they are removed, and Save-WinSlimBackup is called, so
     Home → Undo Last Changes puts them back.
+    v9 (2026-12-05) — make it feel like a real optimiser. Home
+    is now a dashboard: live Free RAM / CPU / processes / C: free
+    space, refreshed when you open Home. One-Click Optimise runs
+    only the safe high-impact steps in order — Ultimate power
+    plan (High Performance fallback), Game Mode + HAGS on, clear
+    standby memory, trim working sets, clean temp, flush DNS,
+    empty Recycle Bin, boost HD-Player if it is running — with a
+    progress bar, a step label, and a Before → After result
+    (free RAM, CPU, processes, disk free, time taken) so the
+    difference is a number, not a feeling. No Defender / Update /
+    Firewall change, no service disabled, no file deleted except
+    temp / Recycle Bin, and the power plan + Game Mode + HAGS
+    changes are backed up for Undo.
     Game Profiles: auto-detects Steam (appmanifest), Epic
     (manifest .item) and MSI / BlueStacks (HD-Player), saves the
     chosen game to game-profiles.json, Boost Selected Game sets
@@ -1339,7 +1352,47 @@ $xaml = @'
       <!-- Home -->
       <StackPanel x:Name="PanelHome" Grid.Row="0">
         <TextBlock Text="Your system, streamlined." FontSize="26" FontWeight="Bold" Foreground="White"/>
-        <TextBlock Text="Remove bloatware, apply performance tweaks, and install your apps — all in one place." FontSize="13" Foreground="#9A9AB0" Margin="0,8,0,24" TextWrapping="Wrap"/>
+        <TextBlock Text="Remove bloatware, apply performance tweaks, and install your apps — all in one place." FontSize="13" Foreground="#9A9AB0" Margin="0,8,0,16" TextWrapping="Wrap"/>
+        <TextBlock Text="How to use it:  1. Create Restore Point   2. Click One-Click Optimise   3. Check the Before → After numbers below — Undo if you don't like it." FontSize="12" Foreground="#C9C9DA" Margin="0,0,0,16" TextWrapping="Wrap"/>
+        <Border Background="#232336" CornerRadius="10" Padding="18,14,18,14" Margin="0,0,0,12">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="Free RAM" FontSize="12" Foreground="#9A9AB0"/>
+              <TextBlock x:Name="LblDashRAM" Text="— GB" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1">
+              <TextBlock Text="CPU" FontSize="12" Foreground="#9A9AB0"/>
+              <TextBlock x:Name="LblDashCPU" Text="—%" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock Text="Processes" FontSize="12" Foreground="#9A9AB0"/>
+              <TextBlock x:Name="LblDashProc" Text="—" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="3">
+              <TextBlock Text="C: free" FontSize="12" Foreground="#9A9AB0"/>
+              <TextBlock x:Name="LblDashDisk" Text="— GB" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border Background="#2A1F3D" CornerRadius="10" Padding="18,14,18,14" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="One-Click Optimise — the fast, safe version" FontSize="14" FontWeight="SemiBold" Foreground="White"/>
+            <TextBlock Text="Power plan, Game Mode, RAM trim, temp cleanup. No Defender, Update or Firewall change. No service disabled." FontSize="12" Foreground="#C9C9DA" Margin="0,4,0,10" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="BtnOneClick" Style="{StaticResource AccentButton}" Content="One-Click Optimise" ToolTip="Runs the safe high-impact steps only: power plan, Game Mode, RAM trim, temp cleanup. No Defender / Update / Firewall changes."/>
+              <Button x:Name="BtnDashRefresh" Style="{StaticResource GhostButton}" Content="Refresh Numbers"/>
+            </StackPanel>
+            <ProgressBar x:Name="PbOneClick" Height="10" Minimum="0" Maximum="100" Value="0" Margin="0,12,0,6" Background="#232336" Foreground="#8B5CF6"/>
+            <TextBlock x:Name="LblDashStep" Text="Ready." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
+            <TextBlock x:Name="LblOneClick" Text="" FontSize="13" Foreground="#22C55E" Margin="0,6,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Border>
         <Border Background="#232336" CornerRadius="10" Padding="18,14,18,14" Margin="0,0,0,12">
           <Grid>
             <Grid.ColumnDefinitions>
@@ -2442,6 +2495,105 @@ function Invoke-HealthCheck {
     Write-Log "health check done: $summary"
 }
 
+# ---------------- dashboard + one-click optimise (v9) ----------------
+function Update-Dashboard {
+    try {
+        $s = Get-PerfSample
+        $window.FindName('LblDashRAM').Text = "$($s.FreeRAMGB) GB"
+        $window.FindName('LblDashCPU').Text = "$($s.CPU)%"
+        $window.FindName('LblDashProc').Text = "$($s.Processes)"
+        $drive = Get-PSDrive -Name 'C' -ErrorAction SilentlyContinue
+        if ($drive) { $window.FindName('LblDashDisk').Text = "$([math]::Round($drive.Free / 1GB, 1)) GB" }
+    } catch { }
+}
+
+function Set-OneClickProgress {
+    param([int]$Value, [string]$Step)
+    $window.FindName('PbOneClick').Value = $Value
+    $window.FindName('LblDashStep').Text = $Step
+    $window.UpdateLayout()
+}
+
+function Invoke-OneClickOptimise {
+    $btn = $window.FindName('BtnOneClick')
+    $btn.IsEnabled = $false
+    try {
+        $start = Get-Date
+        $before = Get-PerfSample
+        $beforeFree = [math]::Round((Get-PSDrive -Name 'C' -ErrorAction SilentlyContinue).Free / 1GB, 1)
+        Set-OneClickProgress -Value 5 -Step 'Starting — snapshot taken.'
+        # 1. Power plan: Ultimate, fallback High Performance. Back up the current plan first.
+        Set-OneClickProgress -Value 15 -Step '1 of 6: Power plan → Ultimate Performance.'
+        try {
+            $schemeOut = & powercfg /getactivescheme 2>$null
+            if ($schemeOut -match '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})') {
+                Add-MiscBackup @{ Kind = 'PowerPlan'; Scheme = $Matches[1] }
+            }
+            & powercfg /setactive e9a42b02-d5df-448d-aa00-03f14749eb61 2>$null
+            if ($LASTEXITCODE -ne 0) {
+                & powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c 2>$null
+                Write-Log 'one-click: Ultimate plan not available, used High Performance'
+            } else { Write-Log 'one-click: power plan set to Ultimate Performance' }
+        } catch { Write-Log "one-click: could not set power plan: $($_.Exception.Message)" 'WARN' }
+        # 2. Game Mode + HAGS on (Set-RegValue backs them up for Undo).
+        Set-OneClickProgress -Value 30 -Step '2 of 6: Game Mode + hardware GPU scheduling on.'
+        Set-RegValue 'HKCU:\Software\Microsoft\GameBar' 'AutoGameMode' 1
+        Set-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'HwSchMode' 2
+        Write-Log 'one-click: Game Mode and HAGS turned on'
+        # 3. RAM: clear standby + trim working sets (never Discord / system / the game).
+        Set-OneClickProgress -Value 50 -Step '3 of 6: Freeing RAM — clearing standby memory and trimming background apps.'
+        $standby = Clear-StandbyMemory
+        $trimmed = Trim-WorkingSets -SkipProcs @()
+        Write-Log "one-click: standby cleared = $standby, working sets trimmed for $trimmed processes"
+        # 4. Clean temp + flush DNS + empty Recycle Bin.
+        Set-OneClickProgress -Value 70 -Step '4 of 6: Cleaning temp files, flushing DNS, emptying Recycle Bin.'
+        $removed = 0
+        foreach ($dir in @($env:TEMP, 'C:\Windows\Temp')) {
+            if ($dir -and (Test-Path $dir)) {
+                foreach ($it in (Get-ChildItem -Path $dir -Force -ErrorAction SilentlyContinue)) {
+                    if ($it.FullName -eq $script:LogDir) { continue }
+                    try { Remove-Item -Path $it.FullName -Recurse -Force -ErrorAction Stop; $removed++ } catch { }
+                }
+            }
+        }
+        & ipconfig /flushdns 2>$null | Out-Null
+        try { Clear-RecycleBin -Force -ErrorAction Stop } catch { }
+        Write-Log "one-click: cleaned $removed temp item(s), flushed DNS, emptied Recycle Bin"
+        # 5. Boost HD-Player if it is running (recorded, so Game Boost Restore puts it back).
+        Set-OneClickProgress -Value 85 -Step '5 of 6: Boosting the game if it is running.'
+        $boosted = 0
+        $affinity = Get-BoostAffinity
+        foreach ($proc in (Get-Process -Name 'HD-Player' -ErrorAction SilentlyContinue)) {
+            try {
+                $script:BoostedProcs += @{ Id = $proc.Id; Name = $proc.ProcessName; Priority = $proc.PriorityClass }
+                $proc.PriorityClass = 'High'
+                if ($null -ne $affinity) { $proc.ProcessorAffinity = $affinity }
+                $boosted++
+            } catch { }
+        }
+        Write-Log "one-click: boosted $boosted HD-Player process(es) to High"
+        # 6. Before → After, and save the backup so Undo works.
+        Set-OneClickProgress -Value 95 -Step '6 of 6: Measuring the difference.'
+        $after = Get-PerfSample
+        $afterFree = [math]::Round((Get-PSDrive -Name 'C' -ErrorAction SilentlyContinue).Free / 1GB, 1)
+        $elapsed = [math]::Round(((Get-Date) - $start).TotalSeconds, 1)
+        $freeDelta = [math]::Round($after.FreeRAMGB - $before.FreeRAMGB, 2)
+        $bf = Save-WinSlimBackup
+        if ($bf) { Update-UndoButton }
+        $result = "Done in ${elapsed}s. Free RAM $($before.FreeRAMGB) GB → $($after.FreeRAMGB) GB ($freeDelta GB), CPU $($before.CPU)% → $($after.CPU)%, processes $($before.Processes) → $($after.Processes), C: free $beforeFree GB → $afterFree GB. Trimmed $trimmed apps, cleaned $removed temp items, boosted $boosted game process(es)."
+        $window.FindName('LblOneClick').Text = $result
+        $statusLabel.Text = $result
+        Write-Log "one-click: $result"
+        Update-Dashboard
+        Set-OneClickProgress -Value 100 -Step 'Done. Open Free Fire and check FPS — the RAM freed above is real, FPS depends on the game.'
+    } catch {
+        $window.FindName('LblDashStep').Text = "One-Click stopped: $($_.Exception.Message)"
+        Write-Log "one-click failed: $($_.Exception.Message)" 'WARN'
+    } finally {
+        $btn.IsEnabled = $true
+    }
+}
+
 # Navigation
 $panels = @{
     Home    = $window.FindName('PanelHome')
@@ -2488,6 +2640,7 @@ function Show-Panel {
         $navButtons[$key].Foreground = if ($key -eq $Name) { Convert-Brush '#FFFFFF' } else { Convert-Brush '#C9C9DA' }
     }
     if ($Name -eq 'Discord') { Update-DiscordStats }
+    if ($Name -eq 'Home') { Update-Dashboard }
 }
 
 $statusLabel = $window.FindName('LblStatus')
@@ -2553,6 +2706,9 @@ $window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('NavDiscord').Add_Click({ Show-Panel 'Discord' })
 $window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
+$window.FindName('BtnOneClick').Add_Click({ Invoke-OneClickOptimise })
+$window.FindName('BtnDashRefresh').Add_Click({ Update-Dashboard })
+Update-Dashboard
 $window.FindName('NavHealth').Add_Click({ Show-Panel 'Health' })
 $window.FindName('BtnHealthCheck').Add_Click({ Invoke-HealthCheck })
 $window.FindName('NavHardware').Add_Click({ Show-Panel 'Hardware' })
