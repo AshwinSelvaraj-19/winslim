@@ -45,6 +45,15 @@
     N/A if no NVIDIA GPU), CPU temp via thermal zone (N/A if the
     sensor is not exposed), SSD health + wear via Storage
     Reliability Counter, battery wear from design vs full charge.
+    v8 (2026-12-05) — restores the upstream v5.1 Discord checklist
+    line that v6/v7 had lost (notifications, activity sharing,
+    Developer Mode, HWA test-both note); new Health Check page
+    (GPU driver, Windows Update, SSD free space + TRIM, Game Mode,
+    HAGS, power plan, page file, RAM free, disk health — green /
+    red, one button); Undo for Extreme Startup — Run keys and
+    StartupApproved values are backed up with Backup-RegValue
+    before they are removed, and Save-WinSlimBackup is called, so
+    Home → Undo Last Changes puts them back.
     Game Profiles: auto-detects Steam (appmanifest), Epic
     (manifest .item) and MSI / BlueStacks (HD-Player), saves the
     chosen game to game-profiles.json, Boost Selected Game sets
@@ -1313,6 +1322,7 @@ $xaml = @'
         <Button x:Name="NavGameBoost" Style="{StaticResource NavButton}" Content="Game Boost"/>
         <Button x:Name="NavExtreme" Style="{StaticResource NavButton}" Content="Extreme Debloat"/>
         <Button x:Name="NavHardware" Style="{StaticResource NavButton}" Content="Hardware"/>
+        <Button x:Name="NavHealth" Style="{StaticResource NavButton}" Content="Health Check"/>
         <Button x:Name="NavLog" Style="{StaticResource NavButton}" Content="Log"/>
         <Button x:Name="BtnRestore" Style="{StaticResource GhostButton}" Content="Create Restore Point" Margin="0,24,0,0" HorizontalAlignment="Stretch"/>
         <TextBlock x:Name="LblAdmin" Text="Running as Administrator" FontSize="11" Foreground="#22C55E" Margin="4,14,0,0" TextWrapping="Wrap"/>
@@ -1464,7 +1474,7 @@ $xaml = @'
             <Button x:Name="BtnDiscordRestart" Style="{StaticResource GhostButton}" Content="Restart Discord"/>
             <Button x:Name="BtnDiscordRefresh" Style="{StaticResource GhostButton}" Content="Refresh RAM Reading"/>
           </StackPanel>
-          <TextBlock Text="Also flip these inside Discord itself (they live in Discord's own settings, not a file WinSlim can edit): Game Overlay off (Settings → Game Overlay), GIF autoplay off + animated emoji off (Settings → Accessibility), Reduced Motion on (Settings → Accessibility)." FontSize="12" Foreground="#9A9AB0" Margin="0,12,0,0" TextWrapping="Wrap"/>
+          <TextBlock Text="Also flip these inside Discord itself (they are account settings, not a file WinSlim can edit): Game Overlay off (Settings → Game Overlay), GIF autoplay off + animated emoji off + Reduced Motion on (Settings → Accessibility), unnecessary notifications off (Settings → Notifications), activity sharing off (Settings → Activity Privacy), Developer Mode off if unused (Settings → Advanced). Hardware Acceleration: try it OFF, then ON, and keep whichever uses less RAM in Task Manager." FontSize="12" Foreground="#9A9AB0" Margin="0,12,0,0" TextWrapping="Wrap"/>
         </StackPanel>
       </Grid>
 
@@ -1601,6 +1611,26 @@ $xaml = @'
             <TextBlock x:Name="LblHwSSD" Text="SSD: —" FontSize="13" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <TextBlock x:Name="LblHwBattery" Text="Battery: —" FontSize="13" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <TextBlock x:Name="LblHwNote" Text="If CPU or GPU stays above 90 C while gaming, FPS drops are thermal throttling — clean the vents and lift the back of the laptop before changing anything else." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- Health Check -->
+      <Grid x:Name="PanelHealth" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Health Check — is anything broken?" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="One button checks driver, updates, SSD, Game Mode, GPU scheduling, power plan, page file, RAM and disk health. Green is good, red needs a fix. This page changes nothing." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="BtnHealthCheck" Style="{StaticResource AccentButton}" Content="Run Health Check"/>
+          <TextBlock x:Name="LblHealthSummary" Text="Not run yet." FontSize="12" Foreground="#C9C9DA" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="ListHealth" Margin="0,0,8,0">
+            <TextBlock Text="Click Run Health Check. Results appear here, one line per check." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
           </StackPanel>
         </ScrollViewer>
       </Grid>
@@ -2056,7 +2086,8 @@ function Disable-StartupApp {
             $props = Get-ItemProperty -Path $path -ErrorAction Stop
             foreach ($prop in $props.PSObject.Properties) {
                 if ($prop.Name -like "*$Pattern*" -or "$($prop.Value)" -like "*$Pattern*") {
-                    Write-Log "startup: disabling $($prop.Name) in $path"
+                    Backup-RegValue -Path $path -Name $prop.Name
+                    Write-Log "startup: disabling $($prop.Name) in $path (backed up for Undo)"
                     Remove-ItemProperty -Path $path -Name $prop.Name -ErrorAction SilentlyContinue
                     $disabled++
                 }
@@ -2068,6 +2099,7 @@ function Disable-StartupApp {
             $props = Get-ItemProperty -Path $path -ErrorAction Stop
             foreach ($prop in $props.PSObject.Properties) {
                 if ($prop.Name -like "*$Pattern*") {
+                    Backup-RegValue -Path $path -Name $prop.Name
                     $off = [byte[]](0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
                     Set-ItemProperty -Path $path -Name $prop.Name -Value $off -Type Binary -ErrorAction SilentlyContinue
                     Write-Log "startup: marked $($prop.Name) disabled in StartupApproved"
@@ -2086,6 +2118,10 @@ function Invoke-ExtremeStartup {
         $total += Disable-StartupApp -Pattern $entry.Pattern
     }
     $status = if ($total -gt 0) { "Startup: disabled $total startup entries. Test with a restart — security, audio and driver helpers were never touched." } else { 'Startup: nothing matching the checked apps was found in the Run keys. They may already be disabled, or start another way.' }
+    if ($total -gt 0) {
+        $bf = Save-WinSlimBackup
+        if ($bf) { Update-UndoButton; $status += " Backup saved — Home → Undo Last Changes puts them back." }
+    }
     $window.FindName('LblExtremeStatus').Text = $status
     $statusLabel.Text = $status
     Write-Log "extreme debloat: $status"
@@ -2099,6 +2135,10 @@ function Invoke-ExtremeServices {
         $total++
     }
     $status = if ($total -gt 0) { "Services: applied $total service changes. Test Wi-Fi, audio, printing and search before doing the next group." } else { 'Services: nothing checked. These are test-first — check one, apply, test, then do the next.' }
+    if ($total -gt 0) {
+        $bf = Save-WinSlimBackup
+        if ($bf) { Update-UndoButton }
+    }
     $window.FindName('LblExtremeStatus').Text = $status
     $statusLabel.Text = $status
     Write-Log "extreme debloat: $status"
@@ -2310,6 +2350,98 @@ function Stop-AutoBoost {
     Write-Log 'auto boost: stopped'
 }
 
+# ---------------- health check (v8) ----------------
+# Read-only: this page changes nothing, it only reports green/red.
+function Get-HealthChecks {
+    $checks = @()
+    # GPU driver
+    try {
+        $gpu = Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop |
+            Where-Object { $_.Name -notlike '*Basic Display*' } | Select-Object -First 1
+        if ($gpu) { $checks += @{ Name = 'GPU driver'; Status = 'OK'; Detail = "$($gpu.Name) — driver $($gpu.DriverVersion)" } }
+        else { $checks += @{ Name = 'GPU driver'; Status = 'FAIL'; Detail = 'No GPU found in Win32_VideoController' } }
+    } catch { $checks += @{ Name = 'GPU driver'; Status = 'FAIL'; Detail = "Could not read GPU: $($_.Exception.Message)" } }
+    # Windows Update — last hotfix + service state.
+    try {
+        $hotfix = Get-HotFix -ErrorAction Stop | Sort-Object InstalledOn -Descending | Select-Object -First 1
+        $svc = Get-Service -Name 'wuauserv' -ErrorAction SilentlyContinue
+        $detail = if ($hotfix) { "Last update $($hotfix.HotFixID) on $($hotfix.InstalledOn.ToString('yyyy-MM-dd'))" } else { 'No hotfix found' }
+        if ($svc) { $detail += ", Windows Update service: $($svc.Status)" }
+        $checks += @{ Name = 'Windows Update'; Status = 'OK'; Detail = $detail }
+    } catch { $checks += @{ Name = 'Windows Update'; Status = 'WARN'; Detail = "Could not read update history: $($_.Exception.Message)" } }
+    # SSD free space + TRIM
+    try {
+        $drive = Get-PSDrive -Name 'C' -ErrorAction Stop
+        $freePct = [math]::Round($drive.Free / ($drive.Free + $drive.Used) * 100, 1)
+        $status = if ($freePct -ge 15) { 'OK' } elseif ($freePct -ge 10) { 'WARN' } else { 'FAIL' }
+        $checks += @{ Name = 'SSD free space'; Status = $status; Detail = "C: $freePct% free ($([math]::Round($drive.Free / 1GB, 1)) GB free) — keep at least 15% free or the SSD slows down" }
+    } catch { $checks += @{ Name = 'SSD free space'; Status = 'WARN'; Detail = "Could not read C: $($_.Exception.Message)" } }
+    try {
+        $trim = & fsutil behavior query DisableDeleteNotify 2>$null
+        $trimOn = "$trim" -match '= 0'
+        $checks += @{ Name = 'SSD TRIM'; Status = $(if ($trimOn) { 'OK' } else { 'FAIL' }); Detail = $(if ($trimOn) { 'TRIM is on (DisableDeleteNotify = 0)' } else { "TRIM looks off: $trim" }) }
+    } catch { $checks += @{ Name = 'SSD TRIM'; Status = 'WARN'; Detail = 'Could not run fsutil' } }
+    # Game Mode
+    try {
+        $gm = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\GameBar' -Name 'AutoGameMode' -ErrorAction SilentlyContinue
+        $on = $gm -and $gm.AutoGameMode -eq 1
+        $checks += @{ Name = 'Game Mode'; Status = $(if ($on) { 'OK' } else { 'WARN' }); Detail = $(if ($on) { 'Game Mode is on' } else { 'Game Mode is off — turn it on in Tweaks > Gaming' }) }
+    } catch { $checks += @{ Name = 'Game Mode'; Status = 'WARN'; Detail = 'Could not read Game Mode setting' } }
+    # HAGS — hardware GPU scheduling, HwSchMode = 2
+    try {
+        $hags = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -Name 'HwSchMode' -ErrorAction SilentlyContinue
+        $on = $hags -and $hags.HwSchMode -eq 2
+        $checks += @{ Name = 'Hardware GPU scheduling'; Status = $(if ($on) { 'OK' } else { 'WARN' }); Detail = $(if ($on) { 'HAGS is on (HwSchMode = 2)' } else { 'HAGS is off — turn it on in Tweaks > Gaming' }) }
+    } catch { $checks += @{ Name = 'Hardware GPU scheduling'; Status = 'WARN'; Detail = 'Could not read HAGS setting' } }
+    # Power plan
+    try {
+        $plan = & powercfg /getactivescheme 2>$null
+        $good = "$plan" -match 'Ultimate Performance|High performance'
+        $checks += @{ Name = 'Power plan'; Status = $(if ($good) { 'OK' } else { 'WARN' }); Detail = "$plan".Trim() }
+    } catch { $checks += @{ Name = 'Power plan'; Status = 'WARN'; Detail = 'Could not read power plan' } }
+    # Page file
+    try {
+        $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+        $on = $cs.AutomaticManagedPagefile
+        $checks += @{ Name = 'Page file'; Status = $(if ($on) { 'OK' } else { 'WARN' }); Detail = $(if ($on) { 'Page file is system-managed (leave it that way)' } else { 'Page file is custom — system-managed is recommended' }) }
+    } catch { $checks += @{ Name = 'Page file'; Status = 'WARN'; Detail = 'Could not read page file setting' } }
+    # RAM free
+    try {
+        $perf = Get-PerfSample
+        $status = if ($perf.FreeRAMGB -ge 4) { 'OK' } elseif ($perf.FreeRAMGB -ge 2) { 'WARN' } else { 'FAIL' }
+        $checks += @{ Name = 'Free RAM'; Status = $status; Detail = "$($perf.FreeRAMGB) GB free, $($perf.RAM)% used — close Chrome / Java before gaming if this is low" }
+    } catch { $checks += @{ Name = 'Free RAM'; Status = 'WARN'; Detail = 'Could not sample RAM' } }
+    # Disk health
+    try {
+        $disk = Get-PhysicalDisk -ErrorAction Stop | Select-Object -First 1
+        $ok = $disk -and $disk.HealthStatus -eq 'Healthy'
+        $checks += @{ Name = 'Disk health'; Status = $(if ($ok) { 'OK' } else { 'WARN' }); Detail = if ($disk) { "$($disk.FriendlyName) — $($disk.HealthStatus), $($disk.OperationalStatus)" } else { 'No physical disk found' } }
+    } catch { $checks += @{ Name = 'Disk health'; Status = 'WARN'; Detail = "Could not read disk health: $($_.Exception.Message)" } }
+    return $checks
+}
+
+function Invoke-HealthCheck {
+    $list = $window.FindName('ListHealth')
+    $list.Children.Clear()
+    $checks = Get-HealthChecks
+    $okCount = 0
+    foreach ($c in $checks) {
+        if ($c.Status -eq 'OK') { $okCount++ }
+        $tb = New-Object System.Windows.Controls.TextBlock
+        $tb.Text = "$($c.Status) — $($c.Name): $($c.Detail)"
+        $tb.Foreground = Convert-Brush $(if ($c.Status -eq 'OK') { '#22C55E' } elseif ($c.Status -eq 'WARN') { '#F59E0B' } else { '#EF4444' })
+        $tb.FontSize = 13
+        $tb.TextWrapping = 'Wrap'
+        $tb.Margin = New-Object System.Windows.Thickness(0, 0, 0, 8)
+        [void]$list.Children.Add($tb)
+        Write-Log "health: $($c.Status) — $($c.Name): $($c.Detail)"
+    }
+    $summary = "$okCount / $($checks.Count) checks green."
+    $window.FindName('LblHealthSummary').Text = $summary
+    $statusLabel.Text = "Health Check done. $summary"
+    Write-Log "health check done: $summary"
+}
+
 # Navigation
 $panels = @{
     Home    = $window.FindName('PanelHome')
@@ -2321,6 +2453,7 @@ $panels = @{
     GameBoost = $window.FindName('PanelGameBoost')
     Extreme = $window.FindName('PanelExtreme')
     Hardware = $window.FindName('PanelHardware')
+    Health = $window.FindName('PanelHealth')
     Log     = $window.FindName('PanelLog')
 }
 $navButtons = @{
@@ -2333,6 +2466,7 @@ $navButtons = @{
     GameBoost = $window.FindName('NavGameBoost')
     Extreme = $window.FindName('NavExtreme')
     Hardware = $window.FindName('NavHardware')
+    Health = $window.FindName('NavHealth')
     Log     = $window.FindName('NavLog')
 }
 
@@ -2419,6 +2553,8 @@ $window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('NavDiscord').Add_Click({ Show-Panel 'Discord' })
 $window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
+$window.FindName('NavHealth').Add_Click({ Show-Panel 'Health' })
+$window.FindName('BtnHealthCheck').Add_Click({ Invoke-HealthCheck })
 $window.FindName('NavHardware').Add_Click({ Show-Panel 'Hardware' })
 $window.FindName('BtnHwRefresh').Add_Click({ Update-HardwareLabels })
 $window.FindName('BtnHwLive').Add_Click({
