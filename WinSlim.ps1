@@ -1418,7 +1418,7 @@ $xaml = @'
             <Button x:Name="BtnDiscordRestart" Style="{StaticResource GhostButton}" Content="Restart Discord"/>
             <Button x:Name="BtnDiscordRefresh" Style="{StaticResource GhostButton}" Content="Refresh RAM Reading"/>
           </StackPanel>
-          <TextBlock Text="Also flip these inside Discord itself (they live in Discord's own settings, not a file WinSlim can edit): Game Overlay off (Settings → Game Overlay), GIF autoplay off + animated emoji off (Settings → Accessibility), Reduced Motion on (Settings → Accessibility)." FontSize="12" Foreground="#9A9AB0" Margin="0,12,0,0" TextWrapping="Wrap"/>
+          <TextBlock Text="Also flip these inside Discord itself (they are account settings, not a file WinSlim can edit): Game Overlay off (Settings → Game Overlay), GIF autoplay off + animated emoji off + Reduced Motion on (Settings → Accessibility), unnecessary notifications off (Settings → Notifications), activity sharing off (Settings → Activity Privacy), Developer Mode off if unused (Settings → Advanced). Hardware Acceleration: try it OFF, then ON, and keep whichever uses less RAM in Task Manager." FontSize="12" Foreground="#9A9AB0" Margin="0,12,0,0" TextWrapping="Wrap"/>
         </StackPanel>
       </Grid>
 
