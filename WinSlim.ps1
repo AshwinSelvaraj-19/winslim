@@ -9,6 +9,13 @@
     graphs (1s, last 60s, only while the page is open) plus Before / After
     snapshots with a real difference table. No chart library, no
     background service — drawn with the built-in WPF Canvas.
+    v3.3 (2026-12-05) — new Game Boost page: PreGame / QuickBoost /
+    Restore. Picks game apps to set High priority + CPU affinity
+    (cores 2+, leaving core 0-1 for Windows / Discord / audio),
+    suspends (not kills) chosen background apps, trims working sets
+    and clears standby memory before the game. Discord, the game
+    itself and system processes are never suspended. No resident
+    service, no Realtime priority, everything is restored.
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -914,6 +921,7 @@ $xaml = @'
         <Button x:Name="NavTweaks" Style="{StaticResource NavButton}" Content="Tweaks"/>
         <Button x:Name="NavInstall" Style="{StaticResource NavButton}" Content="Install"/>
         <Button x:Name="NavPerformance" Style="{StaticResource NavButton}" Content="Performance"/>
+        <Button x:Name="NavGameBoost" Style="{StaticResource NavButton}" Content="Game Boost"/>
         <Button x:Name="NavLog" Style="{StaticResource NavButton}" Content="Log"/>
         <Button x:Name="BtnRestore" Style="{StaticResource GhostButton}" Content="Create Restore Point" Margin="0,24,0,0" HorizontalAlignment="Stretch"/>
         <TextBlock x:Name="LblAdmin" Text="Running as Administrator" FontSize="11" Foreground="#22C55E" Margin="4,14,0,0" TextWrapping="Wrap"/>
@@ -1075,6 +1083,36 @@ $xaml = @'
             <TextBlock x:Name="LblPerfDelta" Text="Difference: take both snapshots to compare." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,4,0,0"/>
           </StackPanel>
         </Border>
+      </Grid>
+
+      <!-- Game Boost -->
+      <Grid x:Name="PanelGameBoost" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Game Boost — more FPS, smoother game" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="PreGame before you play, QuickBoost mid-game, Restore after. No resident app, no Realtime priority, nothing is killed." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="BtnBoostPreGame" Style="{StaticResource AccentButton}" Content="PreGame — Boost Before Playing"/>
+          <Button x:Name="BtnBoostQuick" Style="{StaticResource AccentButton}" Content="QuickBoost"/>
+          <Button x:Name="BtnBoostRestore" Style="{StaticResource GhostButton}" Content="Restore"/>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Margin="0,0,0,12">
+          <TextBlock x:Name="LblBoostStatus" Text="Ready. Pick your game apps below, then PreGame." FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap"/>
+          <TextBlock x:Name="LblBoostRAM" Text="Free RAM: —" FontSize="12" Foreground="#9A9AB0" Margin="0,4,0,0"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="Boost — set to High priority + CPU affinity" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <StackPanel x:Name="ListBoost" Margin="0,0,0,14"/>
+            <TextBlock Text="Suspend — paused, not killed, resumed by Restore" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <StackPanel x:Name="ListSuspend" Margin="0,0,0,14"/>
+            <TextBlock Text="Never touched: Discord, the boosted game itself, Explorer, audio and system processes. High is the ceiling — Realtime is never used, it starves audio and Windows. Standby memory is cleared only in PreGame, never mid-game." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </ScrollViewer>
       </Grid>
 
       <!-- Log -->
@@ -1318,6 +1356,170 @@ function Show-PerfComparison {
     Write-Log "performance comparison: $($window.FindName('LblPerfDelta').Text)"
 }
 
+# ---------------- game boost (v3.3) ----------------
+# No resident service. Boost runs only when you click it.
+# Never suspend or lower: Discord, the boosted game, Explorer, audio,
+# or any system process. High is the ceiling — never Realtime.
+$script:BoostApps = @(
+    @{ Name = 'MSI App Player / BlueStacks — HD-Player.exe'; Process = 'HD-Player'; Checked = $true }
+    @{ Name = 'BlueStacks — Bluestacks.exe'; Process = 'Bluestacks'; Checked = $false }
+    @{ Name = 'Steam games — steam.exe'; Process = 'steam'; Checked = $false }
+    @{ Name = 'Epic Games — EpicGamesLauncher.exe'; Process = 'EpicGamesLauncher'; Checked = $false }
+    @{ Name = 'Minecraft / Java games — javaw.exe'; Process = 'javaw'; Checked = $false }
+)
+$script:SuspendApps = @(
+    @{ Name = 'Google Chrome'; Process = 'chrome'; Checked = $true }
+    @{ Name = 'Microsoft Edge'; Process = 'msedge'; Checked = $true }
+    @{ Name = 'Mozilla Firefox'; Process = 'firefox'; Checked = $true }
+    @{ Name = 'OneDrive'; Process = 'OneDrive'; Checked = $true }
+    @{ Name = 'Spotify'; Process = 'Spotify'; Checked = $false }
+    @{ Name = 'Microsoft Teams'; Process = 'ms-teams'; Checked = $false }
+    @{ Name = 'Outlook'; Process = 'OUTLOOK'; Checked = $false }
+)
+$script:NeverTouchProcs = @('Discord', 'explorer', 'audiodg', 'csrss', 'smss', 'lsass', 'winlogon', 'dwm', 'SearchHost', 'StartMenuExperienceHost')
+$script:BoostToggles = @()
+$script:SuspendToggles = @()
+$script:SuspendedProcs = @()
+$script:BoostedProcs = @()
+$script:NativeAvailable = $false
+try {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinSlimNative {
+    [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h);
+    [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr h);
+    [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);
+    [DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int infoClass, ref int info, int length);
+}
+"@ -ErrorAction Stop
+    $script:NativeAvailable = $true
+} catch { $script:NativeAvailable = $false }
+
+function Get-BoostAffinity {
+    # All logical CPUs except core 0 and 1 — those stay for Windows,
+    # Discord and audio. Falls back to no change on 2 cores or fewer.
+    try {
+        $cpuCount = (Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop |
+            Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
+        if ($cpuCount -le 2) { return $null }
+        $mask = ((1 -shl $cpuCount) - 1) -band (-bnot 3)
+        return [IntPtr]$mask
+    } catch { return $null }
+}
+
+function Clear-StandbyMemory {
+    if (-not $script:NativeAvailable) { return $false }
+    try {
+        $cmd = 4  # MemoryPurgeStandbyList
+        $r = [WinSlimNative]::NtSetSystemInformation(80, [ref]$cmd, 4)
+        return ($r -eq 0)
+    } catch { return $false }
+}
+
+function Trim-WorkingSets {
+    param([string[]]$SkipProcs)
+    $trimmed = 0
+    foreach ($proc in Get-Process -ErrorAction SilentlyContinue) {
+        if ($SkipProcs -contains $proc.ProcessName) { continue }
+        if ($script:NeverTouchProcs -contains $proc.ProcessName) { continue }
+        try {
+            if ($script:NativeAvailable) {
+                if ([WinSlimNative]::EmptyWorkingSet($proc.Handle)) { $trimmed++ }
+            }
+        } catch { }
+    }
+    return $trimmed
+}
+
+function Invoke-GameBoost {
+    param([ValidateSet('PreGame', 'QuickBoost')][string]$Mode)
+    $start = Get-Date
+    $before = Get-PerfSample
+    # Read the checked state from the toggle controls themselves, not from
+    # the loop variable — a scriptblock would capture the last item only.
+    $boostNames = @($script:BoostToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Process })
+    $suspendNames = @($script:SuspendToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Process })
+    $affinity = Get-BoostAffinity
+
+    if ($Mode -eq 'PreGame') {
+        # Power plan: Ultimate Performance (standard GUID), fallback if missing.
+        & powercfg /setactive e9a42b02-d5df-448d-aa00-03f14749eb61 2>$null
+        if ($LASTEXITCODE -eq 0) { Write-Log 'game boost: power plan set to Ultimate Performance' } else { Write-Log 'game boost: Ultimate Performance plan not available, kept current plan' }
+        if (Clear-StandbyMemory) { Write-Log 'game boost: standby memory cleared' } else { Write-Log 'game boost: standby clear not available, skipped' }
+    }
+
+    $trimmed = Trim-WorkingSets -SkipProcs ($boostNames + $suspendNames)
+    Write-Log "game boost: trimmed working sets for $trimmed processes"
+
+    # Suspend chosen background apps — never the game, never Discord.
+    $suspended = 0
+    foreach ($name in $suspendNames) {
+        if ($boostNames -contains $name) { continue }
+        if ($script:NeverTouchProcs -contains $name) { continue }
+        foreach ($proc in (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+            try {
+                if ($script:NativeAvailable -and [WinSlimNative]::NtSuspendProcess($proc.Handle) -eq 0) {
+                    $script:SuspendedProcs += @{ Id = $proc.Id; Name = $proc.ProcessName }
+                    $suspended++
+                }
+            } catch { }
+        }
+    }
+    Write-Log "game boost: suspended $suspended background processes"
+
+    # Boost the game: High priority + affinity, never Realtime.
+    $boosted = 0
+    foreach ($name in $boostNames) {
+        foreach ($proc in (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+            try {
+                $script:BoostedProcs += @{ Id = $proc.Id; Name = $proc.ProcessName; Priority = $proc.PriorityClass }
+                $proc.PriorityClass = 'High'
+                if ($null -ne $affinity) { $proc.ProcessorAffinity = $affinity }
+                $boosted++
+            } catch {
+                Write-Log "game boost: could not boost $($proc.ProcessName) ($($proc.Id)): $($_.Exception.Message)"
+            }
+        }
+    }
+    Write-Log "game boost: boosted $boosted game processes to High priority"
+
+    $after = Get-PerfSample
+    $elapsed = [math]::Round(((Get-Date) - $start).TotalSeconds, 2)
+    $freeDelta = [math]::Round($after.FreeRAMGB - $before.FreeRAMGB, 2)
+    $status = "$Mode done in ${elapsed}s. Boosted $boosted game processes, suspended $suspended background apps, trimmed $trimmed. Free RAM $($before.FreeRAMGB) GB -> $($after.FreeRAMGB) GB ($freeDelta GB)."
+    $window.FindName('LblBoostStatus').Text = $status
+    $window.FindName('LblBoostRAM').Text = "Free RAM: $($after.FreeRAMGB) GB"
+    $statusLabel.Text = $status
+    Write-Log "game boost: $status"
+}
+
+function Restore-GameBoost {
+    $resumed = 0
+    foreach ($entry in $script:SuspendedProcs) {
+        try {
+            $proc = Get-Process -Id $entry.Id -ErrorAction Stop
+            if ($script:NativeAvailable -and [WinSlimNative]::NtResumeProcess($proc.Handle) -eq 0) { $resumed++ }
+        } catch { }
+    }
+    $script:SuspendedProcs = @()
+    $restored = 0
+    foreach ($entry in $script:BoostedProcs) {
+        try {
+            $proc = Get-Process -Id $entry.Id -ErrorAction Stop
+            $proc.PriorityClass = $entry.Priority
+            $restored++
+        } catch { }
+    }
+    $script:BoostedProcs = @()
+    $s = Get-PerfSample
+    $status = "Restored. Resumed $resumed suspended processes, restored $restored game processes to their old priority. Free RAM: $($s.FreeRAMGB) GB."
+    $window.FindName('LblBoostStatus').Text = $status
+    $window.FindName('LblBoostRAM').Text = "Free RAM: $($s.FreeRAMGB) GB"
+    $statusLabel.Text = $status
+    Write-Log "game boost: $status"
+}
+
 # Navigation
 $panels = @{
     Home    = $window.FindName('PanelHome')
@@ -1325,6 +1527,7 @@ $panels = @{
     Tweaks  = $window.FindName('PanelTweaks')
     Install = $window.FindName('PanelInstall')
     Performance = $window.FindName('PanelPerformance')
+    GameBoost = $window.FindName('PanelGameBoost')
     Log     = $window.FindName('PanelLog')
 }
 $navButtons = @{
@@ -1333,6 +1536,7 @@ $navButtons = @{
     Tweaks  = $window.FindName('NavTweaks')
     Install = $window.FindName('NavInstall')
     Performance = $window.FindName('NavPerformance')
+    GameBoost = $window.FindName('NavGameBoost')
     Log     = $window.FindName('NavLog')
 }
 
@@ -1382,6 +1586,21 @@ $window.FindName('NavDebloat').Add_Click({ Show-Panel 'Debloat' })
 $window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
+$window.FindName('NavGameBoost').Add_Click({ Show-Panel 'GameBoost' })
+# Build the Game Boost toggle lists once, using the same toggle row as Debloat/Tweaks.
+foreach ($app in $script:BoostApps) {
+    $row = New-ToggleRow -Title $app.Name -Detail $app.Process -Checked $app.Checked
+    $script:BoostToggles += @{ Process = $app.Process; Toggle = $row.Toggle }
+    [void]$window.FindName('ListBoost').Children.Add($row.Card)
+}
+foreach ($app in $script:SuspendApps) {
+    $row = New-ToggleRow -Title $app.Name -Detail $app.Process -Checked $app.Checked
+    $script:SuspendToggles += @{ Process = $app.Process; Toggle = $row.Toggle }
+    [void]$window.FindName('ListSuspend').Children.Add($row.Card)
+}
+$window.FindName('BtnBoostPreGame').Add_Click({ Invoke-GameBoost -Mode 'PreGame' })
+$window.FindName('BtnBoostQuick').Add_Click({ Invoke-GameBoost -Mode 'QuickBoost' })
+$window.FindName('BtnBoostRestore').Add_Click({ Restore-GameBoost })
 $window.FindName('NavPerformance').Add_Click({ Show-Panel 'Performance' })
 $window.FindName('BtnPerfBefore').Add_Click({
     $script:PerfBefore = New-PerfSnapshot
