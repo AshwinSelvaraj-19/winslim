@@ -40,6 +40,18 @@
     Boost PreGame/QuickBoost/Restore, Extreme Debloat startup /
     services / storage / review, plus Undo backup and the Discord
     RAM saver tab. No feature from v4/v5 was removed.
+    v7 (2026-12-05) — Hardware Monitor, Game Profiles and Auto
+    Boost. Hardware: GPU temp + VRAM via nvidia-smi (no download,
+    N/A if no NVIDIA GPU), CPU temp via thermal zone (N/A if the
+    sensor is not exposed), SSD health + wear via Storage
+    Reliability Counter, battery wear from design vs full charge.
+    Game Profiles: auto-detects Steam (appmanifest), Epic
+    (manifest .item) and MSI / BlueStacks (HD-Player), saves the
+    chosen game to game-profiles.json, Boost Selected Game sets
+    High + affinity for that game only. Auto Boost: a 2s timer
+    that boosts a Boost-list game as soon as it starts and logs
+    it — only while WinSlim is open, no resident service, Stop
+    Auto Boost or Restore ends it.
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -1300,6 +1312,7 @@ $xaml = @'
         <Button x:Name="NavPerformance" Style="{StaticResource NavButton}" Content="Performance"/>
         <Button x:Name="NavGameBoost" Style="{StaticResource NavButton}" Content="Game Boost"/>
         <Button x:Name="NavExtreme" Style="{StaticResource NavButton}" Content="Extreme Debloat"/>
+        <Button x:Name="NavHardware" Style="{StaticResource NavButton}" Content="Hardware"/>
         <Button x:Name="NavLog" Style="{StaticResource NavButton}" Content="Log"/>
         <Button x:Name="BtnRestore" Style="{StaticResource GhostButton}" Content="Create Restore Point" Margin="0,24,0,0" HorizontalAlignment="Stretch"/>
         <TextBlock x:Name="LblAdmin" Text="Running as Administrator" FontSize="11" Foreground="#22C55E" Margin="4,14,0,0" TextWrapping="Wrap"/>
@@ -1522,6 +1535,13 @@ $xaml = @'
             <StackPanel x:Name="ListBoost" Margin="0,0,0,14"/>
             <TextBlock Text="Suspend — paused, not killed, resumed by Restore" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
             <StackPanel x:Name="ListSuspend" Margin="0,0,0,14"/>
+            <TextBlock Text="Game Profiles — auto-detected games" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <StackPanel x:Name="ListGames" Margin="0,0,0,8"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+              <Button x:Name="BtnBoostSelected" Style="{StaticResource GhostButton}" Content="Boost Selected Game"/>
+              <Button x:Name="BtnBoostAuto" Style="{StaticResource GhostButton}" Content="Start Auto Boost"/>
+            </StackPanel>
+            <TextBlock x:Name="LblBoostAuto" Text="Auto Boost is off. When on, it checks every 2 seconds and boosts a Boost-list game as soon as it starts — only while WinSlim is open, no resident service." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,0,0,14"/>
             <TextBlock Text="Never touched: Discord, the boosted game itself, Explorer, audio and system processes. High is the ceiling — Realtime is never used, it starves audio and Windows. Standby memory is cleared only in PreGame, never mid-game." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
           </StackPanel>
         </ScrollViewer>
@@ -1555,6 +1575,32 @@ $xaml = @'
             <TextBlock Text="5. Advanced review — lists only, never deletes" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
             <TextBlock x:Name="LblExtremeReview" Text="Lists third-party scheduled tasks and enabled optional Windows features in the Log, so you can review them yourself." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <Button x:Name="BtnExtremeReview" Style="{StaticResource GhostButton}" Content="List Tasks &amp; Optional Features" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- Hardware -->
+      <Grid x:Name="PanelHardware" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Hardware — temps, VRAM, SSD and battery" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="No download, no driver install. GPU temp and VRAM come from nvidia-smi, SSD health from Windows itself. N/A means that sensor is not exposed on this PC, not an error." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="BtnHwRefresh" Style="{StaticResource AccentButton}" Content="Refresh Now"/>
+          <Button x:Name="BtnHwLive" Style="{StaticResource GhostButton}" Content="Start Live"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock x:Name="LblHwCPU" Text="CPU: —" FontSize="13" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock x:Name="LblHwGPU" Text="GPU: —" FontSize="13" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock x:Name="LblHwTemp" Text="Temperature: —" FontSize="13" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock x:Name="LblHwVRAM" Text="VRAM: —" FontSize="13" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock x:Name="LblHwSSD" Text="SSD: —" FontSize="13" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock x:Name="LblHwBattery" Text="Battery: —" FontSize="13" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock x:Name="LblHwNote" Text="If CPU or GPU stays above 90 C while gaming, FPS drops are thermal throttling — clean the vents and lift the back of the laptop before changing anything else." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,8,0,0"/>
           </StackPanel>
         </ScrollViewer>
       </Grid>
@@ -2092,6 +2138,178 @@ function Invoke-ExtremeReview {
     Write-Log 'extreme debloat: review done, nothing deleted'
 }
 
+# ---------------- hardware monitor + game profiles (v7) ----------------
+$script:HwTimer = $null
+$script:GameList = @()
+$script:GameToggles = @()
+$script:AutoBoostTimer = $null
+$script:AutoBoosted = @()
+
+function Get-HardwareSample {
+    $cpuTemp = 'N/A'; $gpuTemp = 'N/A'; $vramUsed = 'N/A'; $vramTotal = 'N/A'; $gpuUtil = 'N/A'
+    try {
+        $tz = Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop |
+            Select-Object -First 1
+        if ($tz -and $tz.CurrentTemperature) {
+            $cpuTemp = "$([math]::Round(($tz.CurrentTemperature - 2732) / 10, 1)) C"
+        }
+    } catch { }
+    try {
+        $smi = Get-Command nvidia-smi -ErrorAction Stop
+        if ($smi) {
+            $out = & nvidia-smi --query-gpu=temperature.gpu,memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits 2>$null
+            if ($out) {
+                $parts = "$out".Split(',')
+                if ($parts.Count -ge 4) {
+                    $gpuTemp = "$($parts[0].Trim()) C"
+                    $vramUsed = "$($parts[1].Trim()) MB"
+                    $vramTotal = "$($parts[2].Trim()) MB"
+                    $gpuUtil = "$($parts[3].Trim())%"
+                }
+            }
+        }
+    } catch { }
+    $ssdText = 'N/A'; $battText = 'N/A'
+    try {
+        $disk = Get-PhysicalDisk -ErrorAction Stop | Where-Object { $_.MediaType -eq 'SSD' } | Select-Object -First 1
+        if ($disk) {
+            $rel = Get-StorageReliabilityCounter -PhysicalDisk $disk -ErrorAction SilentlyContinue
+            $wear = if ($rel -and $null -ne $rel.Wear) { "$($rel.Wear)%" } else { 'N/A' }
+            $temp = if ($rel -and $rel.Temperature) { "$($rel.Temperature) C" } else { 'N/A' }
+            $ssdText = "$($disk.FriendlyName) — wear $wear, temp $temp"
+        }
+    } catch { }
+    try {
+        $batt = Get-CimInstance -ClassName Win32_Battery -ErrorAction Stop | Select-Object -First 1
+        if ($batt -and $batt.DesignCapacity -and $batt.FullChargeCapacity) {
+            $wearPct = [math]::Round((1 - ($batt.FullChargeCapacity / $batt.DesignCapacity)) * 100, 1)
+            $battText = "Wear $wearPct% (design $($batt.DesignCapacity) mWh, full charge $($batt.FullChargeCapacity) mWh)"
+        }
+    } catch { }
+    $perf = Get-PerfSample
+    return @{ CPU = $perf.CPU; RAM = $perf.RAM; FreeRAMGB = $perf.FreeRAMGB; CPUTemp = $cpuTemp; GPUTemp = $gpuTemp; VRAMUsed = $vramUsed; VRAMTotal = $vramTotal; GPUUtil = $gpuUtil; SSD = $ssdText; Battery = $battText }
+}
+
+function Update-HardwareLabels {
+    $h = Get-HardwareSample
+    $window.FindName('LblHwCPU').Text = "CPU: $($h.CPU)% | RAM: $($h.RAM)% used, $($h.FreeRAMGB) GB free"
+    $window.FindName('LblHwGPU').Text = "GPU: $($h.GPUUtil) utilisation"
+    $window.FindName('LblHwTemp').Text = "Temperature: CPU $($h.CPUTemp) | GPU $($h.GPUTemp)"
+    $window.FindName('LblHwVRAM').Text = "VRAM: $($h.VRAMUsed) used of $($h.VRAMTotal)"
+    $window.FindName('LblHwSSD').Text = "SSD: $($h.SSD)"
+    $window.FindName('LblHwBattery').Text = "Battery: $($h.Battery)"
+    Write-Log "hardware: CPU $($h.CPU)% GPU $($h.GPUUtil) CPU temp $($h.CPUTemp) GPU temp $($h.GPUTemp) VRAM $($h.VRAMUsed)/$($h.VRAMTotal) SSD $($h.SSD)"
+}
+
+function Find-InstalledGames {
+    $games = @()
+    # MSI App Player / BlueStacks — Free Fire Max lives here.
+    $msiPaths = @(
+        'C:\Program Files\MSI App Player\HD-Player.exe',
+        'C:\Program Files\BlueStacks_nxt\HD-Player.exe',
+        'C:\Program Files (x86)\BlueStacks\HD-Player.exe'
+    )
+    foreach ($path in $msiPaths) {
+        if (Test-Path $path) { $games += @{ Name = 'Free Fire Max (MSI App Player / BlueStacks)'; Exe = 'HD-Player'; Path = $path }; break }
+    }
+    if (-not ($games | Where-Object { $_.Exe -eq 'HD-Player' })) {
+        if (Get-Process -Name 'HD-Player' -ErrorAction SilentlyContinue) {
+            $games += @{ Name = 'Free Fire Max (MSI App Player / BlueStacks — running now)'; Exe = 'HD-Player'; Path = '' }
+        }
+    }
+    # Steam — appmanifest files in steamapps.
+    try {
+        $steamPath = $null
+        foreach ($key in @('HKCU:\Software\Valve\Steam', 'HKLM:\Software\Valve\Steam', 'HKLM:\Software\WOW6432Node\Valve\Steam')) {
+            if (Test-Path $key) { $steamPath = (Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).SteamPath; if ($steamPath) { break } }
+        }
+        if ($steamPath -and (Test-Path "$steamPath\steamapps")) {
+            foreach ($file in (Get-ChildItem "$steamPath\steamapps\appmanifest_*.acf" -ErrorAction SilentlyContinue)) {
+                $text = Get-Content $file.FullName -Raw -ErrorAction SilentlyContinue
+                $m = [regex]::Match($text, '"name"\s+"([^"]+)"')
+                if ($m.Success) { $games += @{ Name = "$($m.Groups[1].Value) (Steam)"; Exe = ''; Path = $file.FullName } }
+            }
+        }
+    } catch { }
+    # Epic Games — manifest .item files are JSON.
+    try {
+        $epicDir = Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'
+        if (Test-Path $epicDir) {
+            foreach ($file in (Get-ChildItem "$epicDir\*.item" -ErrorAction SilentlyContinue)) {
+                $j = Get-Content $file.FullName -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
+                if ($j -and $j.DisplayName) { $games += @{ Name = "$($j.DisplayName) (Epic)"; Exe = $j.LaunchExecutable; Path = $j.InstallLocation } }
+            }
+        }
+    } catch { }
+    return $games
+}
+
+function Save-GameProfiles {
+    try {
+        $sel = @($script:GameToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Exe })
+        $obj = @{ SelectedExes = $sel; Updated = (Get-Date).ToString('yyyy-MM-dd HH:mm') }
+        $obj | ConvertTo-Json | Set-Content -Path (Join-Path $script:LogDir 'game-profiles.json') -Force
+    } catch { }
+}
+
+function Invoke-GameBoostFor {
+    param([string]$ExeName)
+    if (-not $ExeName) { Write-Log 'game profile: no exe for this game, use the Boost list instead' 'WARN'; return }
+    $procs = @(Get-Process -Name $ExeName -ErrorAction SilentlyContinue)
+    if ($procs.Count -eq 0) { Write-Log "game profile: $ExeName is not running yet — start the game, then Boost again"; $window.FindName('LblBoostStatus').Text = "$ExeName is not running yet. Start the game, then click Boost Selected Game again."; return }
+    $affinity = Get-BoostAffinity
+    $boosted = 0
+    foreach ($proc in $procs) {
+        try {
+            $script:BoostedProcs += @{ Id = $proc.Id; Name = $proc.ProcessName; Priority = $proc.PriorityClass }
+            $proc.PriorityClass = 'High'
+            if ($null -ne $affinity) { $proc.ProcessorAffinity = $affinity }
+            $boosted++
+        } catch { }
+    }
+    $status = "Boosted $ExeName to High priority ($boosted process(es)). Use Restore to put it back."
+    $window.FindName('LblBoostStatus').Text = $status
+    $statusLabel.Text = $status
+    Write-Log "game profile: $status"
+    Save-GameProfiles
+}
+
+function Start-AutoBoost {
+    if ($null -eq $script:AutoBoostTimer) {
+        $script:AutoBoostTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:AutoBoostTimer.Interval = [System.TimeSpan]::FromSeconds(2)
+        $script:AutoBoostTimer.Add_Tick({
+            $boostNames = @($script:BoostToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Process })
+            foreach ($name in $boostNames) {
+                foreach ($proc in (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+                    if ($script:AutoBoosted -contains $proc.Id) { continue }
+                    try {
+                        $script:BoostedProcs += @{ Id = $proc.Id; Name = $proc.ProcessName; Priority = $proc.PriorityClass }
+                        $proc.PriorityClass = 'High'
+                        $aff = Get-BoostAffinity
+                        if ($null -ne $aff) { $proc.ProcessorAffinity = $aff }
+                        $script:AutoBoosted += $proc.Id
+                        Write-Log "auto boost: $name ($($proc.Id)) started, set to High"
+                        $window.FindName('LblBoostAuto').Text = "Auto Boost is on. Boosted $name just now — Restore puts it back."
+                    } catch { }
+                }
+            }
+        })
+    }
+    $script:AutoBoosted = @()
+    $script:AutoBoostTimer.Start()
+    $window.FindName('BtnBoostAuto').Content = 'Stop Auto Boost'
+    $window.FindName('LblBoostAuto').Text = 'Auto Boost is on. It checks every 2 seconds and boosts a Boost-list game as soon as it starts — only while WinSlim is open.'
+    Write-Log 'auto boost: started (2s, only while WinSlim is open)'
+}
+
+function Stop-AutoBoost {
+    if ($null -ne $script:AutoBoostTimer -and $script:AutoBoostTimer.IsEnabled) { $script:AutoBoostTimer.Stop() }
+    $window.FindName('BtnBoostAuto').Content = 'Start Auto Boost'
+    $window.FindName('LblBoostAuto').Text = 'Auto Boost is off. When on, it checks every 2 seconds and boosts a Boost-list game as soon as it starts — only while WinSlim is open, no resident service.'
+    Write-Log 'auto boost: stopped'
+}
+
 # Navigation
 $panels = @{
     Home    = $window.FindName('PanelHome')
@@ -2102,6 +2320,7 @@ $panels = @{
     Performance = $window.FindName('PanelPerformance')
     GameBoost = $window.FindName('PanelGameBoost')
     Extreme = $window.FindName('PanelExtreme')
+    Hardware = $window.FindName('PanelHardware')
     Log     = $window.FindName('PanelLog')
 }
 $navButtons = @{
@@ -2113,11 +2332,17 @@ $navButtons = @{
     Performance = $window.FindName('NavPerformance')
     GameBoost = $window.FindName('NavGameBoost')
     Extreme = $window.FindName('NavExtreme')
+    Hardware = $window.FindName('NavHardware')
     Log     = $window.FindName('NavLog')
 }
 
 function Show-Panel {
     param([string]$Name)
+    if ($Name -ne 'Hardware' -and $null -ne $script:HwTimer -and $script:HwTimer.IsEnabled) {
+        $script:HwTimer.Stop()
+        $btnHw = $window.FindName('BtnHwLive')
+        if ($null -ne $btnHw) { $btnHw.Content = 'Start Live' }
+    }
     if ($Name -ne 'Performance' -and $null -ne $script:PerfTimer -and $script:PerfTimer.IsEnabled) {
         $script:PerfTimer.Stop()
         $btn = $window.FindName('BtnPerfLive')
@@ -2194,6 +2419,43 @@ $window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('NavDiscord').Add_Click({ Show-Panel 'Discord' })
 $window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
+$window.FindName('NavHardware').Add_Click({ Show-Panel 'Hardware' })
+$window.FindName('BtnHwRefresh').Add_Click({ Update-HardwareLabels })
+$window.FindName('BtnHwLive').Add_Click({
+    if ($null -eq $script:HwTimer) {
+        $script:HwTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:HwTimer.Interval = [System.TimeSpan]::FromSeconds(2)
+        $script:HwTimer.Add_Tick({ Update-HardwareLabels })
+    }
+    if ($script:HwTimer.IsEnabled) {
+        $script:HwTimer.Stop()
+        $window.FindName('BtnHwLive').Content = 'Start Live'
+        Write-Log 'hardware live stopped'
+    } else {
+        Update-HardwareLabels
+        $script:HwTimer.Start()
+        $window.FindName('BtnHwLive').Content = 'Stop Live'
+        Write-Log 'hardware live started (2s, stops when you leave this page)'
+    }
+})
+# Game Profiles list, built once from auto-detection.
+$script:GameList = Find-InstalledGames
+if ($script:GameList.Count -eq 0) {
+    $script:GameList = @(@{ Name = 'Free Fire Max (MSI App Player / BlueStacks) — not detected, start it once to detect'; Exe = 'HD-Player'; Path = '' })
+}
+foreach ($g in $script:GameList) {
+    $row = New-ToggleRow -Title $g.Name -Detail $g.Exe -Checked ($g.Exe -eq 'HD-Player')
+    $script:GameToggles += @{ Exe = $g.Exe; Toggle = $row.Toggle }
+    [void]$window.FindName('ListGames').Children.Add($row.Card)
+}
+$window.FindName('BtnBoostSelected').Add_Click({
+    $sel = @($script:GameToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Exe } | Where-Object { $_ })
+    if ($sel.Count -eq 0) { $window.FindName('LblBoostStatus').Text = 'No game selected. Check a game in the Game Profiles list first.'; return }
+    Invoke-GameBoostFor -ExeName $sel[0]
+})
+$window.FindName('BtnBoostAuto').Add_Click({
+    if ($null -ne $script:AutoBoostTimer -and $script:AutoBoostTimer.IsEnabled) { Stop-AutoBoost } else { Start-AutoBoost }
+})
 $window.FindName('NavExtreme').Add_Click({ Show-Panel 'Extreme' })
 foreach ($app in $script:StartupApps) {
     $row = New-ToggleRow -Title $app.Name -Detail $app.Pattern -Checked $app.Checked
