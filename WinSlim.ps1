@@ -121,6 +121,50 @@ $script:Tweaks = @(
     @{ Id = 'mem-compression'; Name = 'Disable Memory Compression';                          Checked = $false }
     @{ Id = 'iolatencycap';   Name = 'Disable IoLatencyCap on all services';                  Checked = $false }
     @{ Id = 'storport-idle';  Name = 'Disable StorPort Idle Power Management';                Checked = $false }
+    # --- Optimizer-inspired additions (2026-12-05) ---
+    @{ Id = 'perf-ui';               Name = 'Performance: Faster UI response (kill hung apps fast, instant menus, no Aero Shake)'; Checked = $true }
+    @{ Id = 'anim-off';              Name = 'Visual: Disable window animations';                          Checked = $true }
+    @{ Id = 'visual-best';           Name = 'Visual: Best performance effects (no shadows or transparency)'; Checked = $false }
+    @{ Id = 'transparency-off';      Name = 'Visual: Disable transparency effects';                      Checked = $false }
+    @{ Id = 'power-highperf';        Name = 'Power: High performance power plan';                        Checked = $false }
+    @{ Id = 'fast-startup-off';      Name = 'Power: Disable fast startup';                               Checked = $false }
+    @{ Id = 'hpet-off';              Name = 'FPS: Disable HPET timer (lower latency, needs restart)';     Checked = $false }
+    @{ Id = 'game-mode';             Name = 'Gaming: Enable Game Mode + hardware GPU scheduling';        Checked = $true }
+    @{ Id = 'bing-search-off';       Name = 'Privacy: Disable web search in Start (Bing)';               Checked = $true }
+    @{ Id = 'widgets-off';           Name = 'Privacy: Disable Widgets (taskbar)';                         Checked = $true }
+    @{ Id = 'copilot-off';           Name = 'Privacy: Disable Copilot AI';                               Checked = $true }
+    @{ Id = 'recall-off';            Name = 'Privacy: Disable Recall AI snapshots (Windows 11)';         Checked = $true }
+    @{ Id = 'typing-data-off';       Name = 'Privacy: Disable typing data collection';                   Checked = $true }
+    @{ Id = 'feedback-off';          Name = 'Privacy: Disable Windows feedback notifications';           Checked = $true }
+    @{ Id = 'shared-exp-off';        Name = 'Privacy: Disable shared experiences / Nearby sharing';       Checked = $true }
+    @{ Id = 'clipboard-off';         Name = 'Privacy: Disable clipboard history';                         Checked = $false }
+    @{ Id = 'biometrics-off';        Name = 'Privacy: Disable biometrics (Windows Hello face/fingerprint)'; Checked = $false }
+    @{ Id = 'office-telemetry-off';  Name = 'Privacy: Disable Office telemetry';                          Checked = $false }
+    @{ Id = 'browser-telemetry-off'; Name = 'Privacy: Disable browser telemetry (Firefox, Chrome, Edge)'; Checked = $false }
+    @{ Id = 'defender-telemetry-off'; Name = 'Privacy: Disable Defender telemetry (reduces cloud protection)'; Checked = $false }
+    @{ Id = 'telemetry-tasks-off';   Name = 'Privacy: Disable telemetry scheduled tasks';                 Checked = $true }
+    @{ Id = 'smartscreen-off';       Name = 'Privacy: Disable SmartScreen (lowers download protection)';  Checked = $false }
+    @{ Id = 'wifi-sense-off';        Name = 'Network: Disable Wi-Fi Sense';                               Checked = $true }
+    @{ Id = 'teredo-off';            Name = 'Network: Disable Teredo (may affect some multiplayer)';      Checked = $false }
+    @{ Id = 'dns-cloudflare';        Name = 'Network: Set DNS to Cloudflare (1.1.1.1)';                  Checked = $false }
+    @{ Id = 'auto-update-off';       Name = 'Updates: Disable automatic Windows updates (update manually)'; Checked = $false }
+    @{ Id = 'drivers-update-off';    Name = 'Updates: Exclude drivers from Windows Update';               Checked = $false }
+    @{ Id = 'store-updates-off';     Name = 'Updates: Disable Microsoft Store auto-updates';              Checked = $false }
+    @{ Id = 'utc-time';              Name = 'System: Use UTC time (helps dual-boot with Linux)';          Checked = $false }
+    @{ Id = 'taskbar-search-hide';   Name = 'Taskbar: Hide the search box';                               Checked = $false }
+    @{ Id = 'svc-diagtrack';         Name = 'Services: Disable telemetry service (DiagTrack)';             Checked = $true }
+    @{ Id = 'svc-dmwappush';         Name = 'Services: Disable telemetry service (dmwappushservice)';      Checked = $true }
+    @{ Id = 'svc-sysmain';           Name = 'Services: Disable SysMain (Superfetch)';                     Checked = $false }
+    @{ Id = 'svc-wsearch';           Name = 'Services: Disable Windows Search indexing';                  Checked = $false }
+    @{ Id = 'svc-spooler';           Name = 'Services: Disable Print Spooler (only if you never print)';  Checked = $false }
+    @{ Id = 'svc-fax';               Name = 'Services: Disable Fax service';                              Checked = $false }
+    @{ Id = 'svc-xbox';              Name = 'Services: Disable Xbox Live services';                       Checked = $false }
+    @{ Id = 'svc-bluetooth';         Name = 'Services: Disable Bluetooth service';                        Checked = $false }
+    @{ Id = 'svc-nvidia-telemetry';  Name = 'Services: Disable NVIDIA telemetry service';                 Checked = $false }
+    @{ Id = 'clean-temp';            Name = 'Cleanup: Delete temporary files';                            Checked = $false }
+    @{ Id = 'clean-update-cache';    Name = 'Cleanup: Clear Windows Update download cache';               Checked = $false }
+    @{ Id = 'clean-recycle';         Name = 'Cleanup: Empty Recycle Bin';                                 Checked = $false }
+    @{ Id = 'flush-dns';             Name = 'Cleanup: Flush DNS cache';                                   Checked = $false }
 )
 
 # ---------------- data: apps to install (winget) ----------------
@@ -366,6 +410,218 @@ function Apply-Tweak {
                 }
             }
             Write-Log "StorPort idle power management disabled on $done key(s)"
+        }
+        # --- Optimizer-inspired additions (2026-12-05) ---
+        'perf-ui' {
+            Set-RegValue 'HKCU:\Control Panel\Desktop' 'HungAppTimeout' '1000' -Type String
+            Set-RegValue 'HKCU:\Control Panel\Desktop' 'WaitToKillAppTimeout' '2000' -Type String
+            Set-RegValue 'HKCU:\Control Panel\Desktop' 'AutoEndTasks' '1' -Type String
+            Set-RegValue 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' '0' -Type String
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer' 'NoLowDiskSpaceChecks' 1
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'DisallowShaking' 1
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'Hidden' 1
+            Write-Log 'faster UI response applied (hung apps, menu delay, Aero Shake off, hidden files shown)'
+        }
+        'anim-off' {
+            Set-RegValue 'HKCU:\Control Panel\Desktop\WindowMetrics' 'MinAnimate' '0' -Type String
+            Write-Log 'window animations disabled'
+        }
+        'visual-best' {
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects' 'VisualFXSetting' 2
+            Write-Log 'visual effects set to best performance'
+        }
+        'transparency-off' {
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' 'EnableTransparency' 0
+            Write-Log 'transparency effects disabled'
+        }
+        'power-highperf' {
+            try { & powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c; Write-Log 'high performance power plan activated' }
+            catch { Write-Log "could not set power plan: $($_.Exception.Message)" 'WARN' }
+        }
+        'fast-startup-off' {
+            Set-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled' 0
+            Write-Log 'fast startup disabled'
+        }
+        'hpet-off' {
+            try { & bcdedit /set useplatformclock false; Write-Log 'HPET disabled (restart to take effect)' }
+            catch { Write-Log "could not disable HPET: $($_.Exception.Message)" 'WARN' }
+        }
+        'game-mode' {
+            Set-RegValue 'HKCU:\Software\Microsoft\GameBar' 'AutoGameModeEnabled' 1
+            Set-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'HwSchMode' 2
+            Write-Log 'Game Mode + hardware GPU scheduling enabled'
+        }
+        'bing-search-off' {
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'BingSearchEnabled' 0
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'CortanaConsent' 0
+            Write-Log 'web search in Start (Bing) disabled'
+        }
+        'widgets-off' {
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'TaskbarDa' 0
+            Write-Log 'Widgets disabled'
+        }
+        'copilot-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot' 'TurnOffWindowsCopilot' 1
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'ShowCopilotButton' 0
+            Write-Log 'Copilot disabled'
+        }
+        'recall-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' 'DisableAIDataAnalysis' 1
+            Write-Log 'Recall AI snapshots disabled'
+        }
+        'typing-data-off' {
+            Set-RegValue 'HKCU:\Software\Microsoft\InputPersonalization' 'RestrictImplicitTextCollection' 1
+            Set-RegValue 'HKCU:\Software\Microsoft\InputPersonalization' 'HarvestContacts' 0
+            Write-Log 'typing data collection disabled'
+        }
+        'feedback-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection' 'DoNotShowFeedbackNotifications' 1
+            Set-RegValue 'HKCU:\Software\Microsoft\Siuf\Rules' 'PeriodInNanoSeconds' 0
+            Write-Log 'Windows feedback notifications disabled'
+        }
+        'shared-exp-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' 'EnableCdp' 0
+            Write-Log 'shared experiences / Nearby sharing disabled'
+        }
+        'clipboard-off' {
+            Set-RegValue 'HKCU:\Software\Microsoft\Clipboard' 'EnableClipboardHistory' 0
+            Write-Log 'clipboard history disabled'
+        }
+        'biometrics-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Biometrics' 'Enabled' 0
+            Write-Log 'biometrics (Windows Hello face/fingerprint) disabled'
+        }
+        'office-telemetry-off' {
+            Set-RegValue 'HKCU:\Software\Microsoft\Office\16.0\OSM' 'EnableLogging' 0
+            Set-RegValue 'HKCU:\Software\Microsoft\Office\16.0\OSM' 'EnableUpload' 0
+            Set-RegValue 'HKCU:\Software\Microsoft\Office\Common\ClientTelemetry' 'DisableTelemetry' 1
+            Write-Log 'Office telemetry disabled'
+        }
+        'browser-telemetry-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox' 'DisableTelemetry' 1
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Google\Chrome' 'MetricsReportingEnabled' 0
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Google\Chrome' 'ChromeCleanupEnabled' 0
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Google\Chrome' 'ChromeCleanupReportingEnabled' 0
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'MetricsReportingEnabled' 0
+            Write-Log 'browser telemetry disabled (Firefox, Chrome, Edge)'
+        }
+        'defender-telemetry-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Spynet' 'SpynetReporting' 0
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Spynet' 'SubmitSamplesConsent' 2
+            Write-Log 'Defender telemetry disabled (cloud protection reduced)'
+        }
+        'telemetry-tasks-off' {
+            $tasks = @(
+                '\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser',
+                '\Microsoft\Windows\Application Experience\ProgramDataUpdater',
+                '\Microsoft\Windows\Customer Experience Improvement Program\Consolidator',
+                '\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip',
+                '\Microsoft\Windows\Autochk\Proxy',
+                '\Microsoft\Windows\Application Experience\StartupAppTask'
+            )
+            $n = 0
+            foreach ($t in $tasks) {
+                try {
+                    Disable-ScheduledTask -TaskPath ((Split-Path $t) + '\') -TaskName (Split-Path $t -Leaf) -ErrorAction Stop | Out-Null
+                    $n++
+                } catch {
+                    Write-Log "telemetry task not found: $t" 'WARN'
+                }
+            }
+            Write-Log "disabled $n telemetry scheduled task(s)"
+        }
+        'smartscreen-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' 'EnableSmartScreen' 0
+            Write-Log 'SmartScreen disabled (download protection lowered)'
+        }
+        'wifi-sense-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Microsoft\PolicyManager\default\WiFi' 'AllowWiFiHotSpotReporting' 0
+            Set-RegValue 'HKLM:\SOFTWARE\Microsoft\PolicyManager\default\WiFi' 'AllowAutoConnectToWiFiSenseHotspots' 0
+            Write-Log 'Wi-Fi Sense disabled'
+        }
+        'teredo-off' {
+            try { & netsh interface teredo set state disabled; Write-Log 'Teredo disabled' }
+            catch { Write-Log "could not disable Teredo: $($_.Exception.Message)" 'WARN' }
+        }
+        'dns-cloudflare' {
+            try {
+                $adapters = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' }
+                foreach ($ad in $adapters) {
+                    try {
+                        Set-DnsClientServerAddress -InterfaceIndex $ad.InterfaceIndex -ServerAddresses '1.1.1.1','1.0.0.1' -ErrorAction Stop
+                        Write-Log "DNS set to Cloudflare on $($ad.Name)"
+                    } catch {
+                        Write-Log "could not set DNS on $($ad.Name): $($_.Exception.Message)" 'WARN'
+                    }
+                }
+            } catch {
+                Write-Log "could not set DNS: $($_.Exception.Message)" 'WARN'
+            }
+        }
+        'auto-update-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' 'NoAutoUpdate' 1
+            Write-Log 'automatic Windows updates disabled (update manually)'
+        }
+        'drivers-update-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' 'ExcludeWUDriversInQualityUpdate' 1
+            Write-Log 'drivers excluded from Windows Update'
+        }
+        'store-updates-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\WindowsStore' 'AutoDownload' 2
+            Write-Log 'Microsoft Store auto-updates disabled'
+        }
+        'utc-time' {
+            Set-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation' 'RealTimeIsUniversal' 1
+            Write-Log 'UTC time enabled (helps dual-boot with Linux)'
+        }
+        'taskbar-search-hide' {
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'SearchboxTaskbarMode' 0
+            Write-Log 'taskbar search box hidden'
+        }
+        'svc-diagtrack' { Set-ServiceOff 'DiagTrack' }
+        'svc-dmwappush' { Set-ServiceOff 'dmwappushservice' }
+        'svc-sysmain' { Set-ServiceOff 'SysMain' }
+        'svc-wsearch' { Set-ServiceOff 'WSearch' }
+        'svc-spooler' { Set-ServiceOff 'Spooler' }
+        'svc-fax' { Set-ServiceOff 'Fax' }
+        'svc-xbox' {
+            Set-ServiceOff 'XblGameSave'
+            Set-ServiceOff 'XboxGipSvc'
+            Set-ServiceOff 'XboxNetApiSvc'
+            Write-Log 'Xbox Live services disabled'
+        }
+        'svc-bluetooth' { Set-ServiceOff 'bthserv' }
+        'svc-nvidia-telemetry' { Set-ServiceOff 'NvTelemetryContainer' }
+        'clean-temp' {
+            $removed = 0
+            foreach ($dir in @($env:TEMP, 'C:\Windows\Temp')) {
+                if ($dir -and (Test-Path $dir)) {
+                    foreach ($it in (Get-ChildItem -Path $dir -Force -ErrorAction SilentlyContinue)) {
+                        try { Remove-Item -Path $it.FullName -Recurse -Force -ErrorAction Stop; $removed++ } catch { }
+                    }
+                }
+            }
+            Write-Log "temp files cleaned ($removed item(s) removed)"
+        }
+        'clean-update-cache' {
+            try { Stop-Service -Name 'wuauserv' -Force -ErrorAction SilentlyContinue } catch { }
+            $removed = 0
+            $dl = 'C:\Windows\SoftwareDistribution\Download'
+            if (Test-Path $dl) {
+                foreach ($it in (Get-ChildItem -Path $dl -Force -ErrorAction SilentlyContinue)) {
+                    try { Remove-Item -Path $it.FullName -Recurse -Force -ErrorAction Stop; $removed++ } catch { }
+                }
+            }
+            try { Start-Service -Name 'wuauserv' -ErrorAction SilentlyContinue } catch { }
+            Write-Log "Windows Update download cache cleared ($removed item(s) removed)"
+        }
+        'clean-recycle' {
+            try { Clear-RecycleBin -Force -ErrorAction Stop; Write-Log 'Recycle Bin emptied' }
+            catch { Write-Log "could not empty Recycle Bin: $($_.Exception.Message)" 'WARN' }
+        }
+        'flush-dns' {
+            try { & ipconfig /flushdns; Write-Log 'DNS cache flushed' }
+            catch { Write-Log "could not flush DNS: $($_.Exception.Message)" 'WARN' }
         }
         default { Write-Log "unknown tweak: $Id" 'WARN' }
     }
