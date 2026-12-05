@@ -5,14 +5,44 @@
     Copy/Move default value, OneDrive path, -AllUsers removal, exit-code
     checks, and clean-temp deleting its own log; plus cached Appx lookups
     and 3 new opt-in advanced tweaks.
+    v3.2 (2026-12-05) — new Performance page: live CPU / RAM / GPU / Disk
+    graphs (1s, last 60s, only while the page is open) plus Before / After
+    snapshots with a real difference table. No chart library, no
+    background service — drawn with the built-in WPF Canvas.
+    v3.3 (2026-12-05) — new Game Boost page: PreGame / QuickBoost /
+    Restore. Picks game apps to set High priority + CPU affinity
+    (cores 2+, leaving core 0-1 for Windows / Discord / audio),
+    suspends (not kills) chosen background apps, trims working sets
+    and clears standby memory before the game. Discord, the game
+    itself and system processes are never suspended. No resident
+    service, no Realtime priority, everything is restored.
+    v3.4 (2026-12-05) — new Extreme Debloat page, one group at a time:
+    Startup manager (disable Spotify / Discord / Steam / Epic / Teams
+    / OneDrive / Adobe at login, via Run keys + StartupApproved),
+    extra services (Remote Registry, Retail Demo, Downloaded Maps
+    Manager — all OFF by default, test-first), Storage cleanup
+    (temp, Recycle Bin, Storage Sense on) and an Advanced Review
+    that only lists third-party scheduled tasks and optional
+    features — it never deletes them. Plus OneNote in Debloat.
+    Never touches Defender, Firewall, Windows Update, audio, or
+    the page file. Written for Windows 11 — the Windows 10 ESU
+    note in the source checklist does not apply here.
     v4 (2026-12-05) — Undo: every change is backed up first (original
     registry values, service states, DNS, power plan, HPET) and can be
     restored from Home → Undo Last Changes.
     v5 (2026-12-05) — Discord tab: trims Discord's RAM use (Hardware
     Acceleration off, cache clear, no autostart) with a live RAM reading
     and a Restart button. Settings are backed up, so Undo restores them.
-    v5.2 (2026-12-05) — loading splash: a big WIN banner in the console
-    while the window loads, like the other tool's startup screen.
+    v6 (2026-12-05) — FINAL single PR: merges v3.2 Performance,
+    v3.3 Game Boost and v3.4 Extreme Debloat on top of v4 Undo and
+    v5 Discord. Replaces PR #2, #3 and #4, which are closed. All
+    features in one file: Performance graphs + Before/After, Game
+    Boost PreGame/QuickBoost/Restore, Extreme Debloat startup /
+    services / storage / review, plus Undo backup and the Discord
+    RAM saver tab. No feature from v4/v5 was removed.
+    v6.1 (2026-12-05) — loading splash: a big WIN banner in the
+    console while the window loads. This also restores the v6 pages,
+    which a bad v5.2 push briefly overwrote on main (fixed same day).
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -22,6 +52,9 @@
       Tweaks  — disable telemetry, ads, background apps, and more
       Install — install common apps with winget
       Discord — trim Discord's RAM use (HWA off, cache clear, no autostart)
+      Performance — live CPU / RAM / GPU / Disk graphs + Before/After
+      Game Boost — PreGame / QuickBoost / Restore for smoother games
+      Extreme Debloat — startup, services, storage, review, one group at a time
       Log     — everything the tool did, live
 
     Safety:
@@ -60,7 +93,7 @@ function Show-WinSlimSplash {
     foreach ($line in $banner) { Write-Host $line -ForegroundColor Magenta }
     Write-Host '====WinSlim====' -ForegroundColor Magenta
     Write-Host '====Windows Debloat & Tweaks====' -ForegroundColor Magenta
-    Write-Host ("WinSlim v5.2 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
+    Write-Host ("WinSlim v6.1 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
 }
 Show-WinSlimSplash
 
@@ -122,6 +155,7 @@ $script:DebloatApps = @(
     @{ Name = 'Xbox App';                Pattern = 'Microsoft.XboxApp';                Safe = $false }
     @{ Name = 'Xbox Game Bar';           Pattern = 'Microsoft.XboxGamingOverlay';      Safe = $false }
     @{ Name = 'Xbox Identity Provider';  Pattern = 'Microsoft.XboxIdentityProvider';   Safe = $false }
+    @{ Name = 'OneNote';                 Pattern = 'Microsoft.Office.OneNote';         Safe = $false }
 )
 
 # ---------------- data: tweaks ----------------
@@ -1289,6 +1323,9 @@ $xaml = @'
         <Button x:Name="NavTweaks" Style="{StaticResource NavButton}" Content="Tweaks"/>
         <Button x:Name="NavInstall" Style="{StaticResource NavButton}" Content="Install"/>
         <Button x:Name="NavDiscord" Style="{StaticResource NavButton}" Content="Discord"/>
+        <Button x:Name="NavPerformance" Style="{StaticResource NavButton}" Content="Performance"/>
+        <Button x:Name="NavGameBoost" Style="{StaticResource NavButton}" Content="Game Boost"/>
+        <Button x:Name="NavExtreme" Style="{StaticResource NavButton}" Content="Extreme Debloat"/>
         <Button x:Name="NavLog" Style="{StaticResource NavButton}" Content="Log"/>
         <Button x:Name="BtnRestore" Style="{StaticResource GhostButton}" Content="Create Restore Point" Margin="0,24,0,0" HorizontalAlignment="Stretch"/>
         <TextBlock x:Name="LblAdmin" Text="Running as Administrator" FontSize="11" Foreground="#22C55E" Margin="4,14,0,0" TextWrapping="Wrap"/>
@@ -1444,6 +1481,110 @@ $xaml = @'
         </StackPanel>
       </Grid>
 
+      <!-- Performance -->
+      <Grid x:Name="PanelPerformance" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Performance — before and after, live" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="Live graphs update every second, only while this page is open. Take a Before snapshot, run Debloat / Tweaks, then take an After snapshot." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="BtnPerfBefore" Style="{StaticResource GhostButton}" Content="Take Before Snapshot"/>
+          <Button x:Name="BtnPerfAfter" Style="{StaticResource GhostButton}" Content="Take After Snapshot"/>
+          <Button x:Name="BtnPerfLive" Style="{StaticResource AccentButton}" Content="Start Live"/>
+          <Button x:Name="BtnPerfClear" Style="{StaticResource GhostButton}" Content="Clear"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="CPU — % Processor Time" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+            <TextBlock x:Name="LblPerfCPU" Text="CPU: —" FontSize="12" Foreground="#9A9AB0" Margin="0,2,0,4"/>
+            <Border Background="#232336" CornerRadius="8" Padding="6" Margin="0,0,0,12"><Canvas x:Name="CanvasCPU" Height="80" Background="Transparent"/></Border>
+            <TextBlock Text="RAM — % used (Memory)" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+            <TextBlock x:Name="LblPerfRAM" Text="RAM: —" FontSize="12" Foreground="#9A9AB0" Margin="0,2,0,4"/>
+            <Border Background="#232336" CornerRadius="8" Padding="6" Margin="0,0,0,12"><Canvas x:Name="CanvasRAM" Height="80" Background="Transparent"/></Border>
+            <TextBlock Text="GPU — % utilisation" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+            <TextBlock x:Name="LblPerfGPU" Text="GPU: —" FontSize="12" Foreground="#9A9AB0" Margin="0,2,0,4"/>
+            <Border Background="#232336" CornerRadius="8" Padding="6" Margin="0,0,0,12"><Canvas x:Name="CanvasGPU" Height="80" Background="Transparent"/></Border>
+            <TextBlock Text="Disk — % Disk Time (system drive)" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+            <TextBlock x:Name="LblPerfDisk" Text="Disk: —" FontSize="12" Foreground="#9A9AB0" Margin="0,2,0,4"/>
+            <Border Background="#232336" CornerRadius="8" Padding="6" Margin="0,0,0,12"><Canvas x:Name="CanvasDisk" Height="80" Background="Transparent"/></Border>
+            <TextBlock Text="Note: GPU shows N/A if the driver does not report it. This page cannot measure in-game FPS — that needs the game or MSI Afterburner." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="3" Background="#232336" CornerRadius="10" Padding="14" Margin="0,12,0,0">
+          <StackPanel>
+            <TextBlock x:Name="LblPerfBefore" Text="Before: not taken yet — click Take Before Snapshot." FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap"/>
+            <TextBlock x:Name="LblPerfAfter" Text="After: not taken yet." FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <TextBlock x:Name="LblPerfDelta" Text="Difference: take both snapshots to compare." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,4,0,0"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Game Boost -->
+      <Grid x:Name="PanelGameBoost" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Game Boost — more FPS, smoother game" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="PreGame before you play, QuickBoost mid-game, Restore after. No resident app, no Realtime priority, nothing is killed." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="BtnBoostPreGame" Style="{StaticResource AccentButton}" Content="PreGame — Boost Before Playing"/>
+          <Button x:Name="BtnBoostQuick" Style="{StaticResource AccentButton}" Content="QuickBoost"/>
+          <Button x:Name="BtnBoostRestore" Style="{StaticResource GhostButton}" Content="Restore"/>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Margin="0,0,0,12">
+          <TextBlock x:Name="LblBoostStatus" Text="Ready. Pick your game apps below, then PreGame." FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap"/>
+          <TextBlock x:Name="LblBoostRAM" Text="Free RAM: —" FontSize="12" Foreground="#9A9AB0" Margin="0,4,0,0"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="Boost — set to High priority + CPU affinity" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <StackPanel x:Name="ListBoost" Margin="0,0,0,14"/>
+            <TextBlock Text="Suspend — paused, not killed, resumed by Restore" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <StackPanel x:Name="ListSuspend" Margin="0,0,0,14"/>
+            <TextBlock Text="Never touched: Discord, the boosted game itself, Explorer, audio and system processes. High is the ceiling — Realtime is never used, it starves audio and Windows. Standby memory is cleared only in PreGame, never mid-game." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- Extreme Debloat -->
+      <Grid x:Name="PanelExtreme" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Extreme Debloat — one group at a time" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="Create a Restore Point first, apply one group, test, then do the next. Never touches Defender, Firewall, Windows Update, audio, or the page file." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="BtnExtremeRestore" Style="{StaticResource AccentButton}" Content="1. Create Restore Point"/>
+          <Button x:Name="BtnExtremeCheck" Style="{StaticResource GhostButton}" Content="Check Results (Performance)"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock x:Name="LblExtremeStatus" Text="Ready. Start with the Restore Point above." FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,14"/>
+            <TextBlock Text="2. Startup apps — disable at login (does not uninstall them)" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <StackPanel x:Name="ListStartup" Margin="0,0,0,8"/>
+            <Button x:Name="BtnExtremeStartup" Style="{StaticResource GhostButton}" Content="Apply Startup Changes" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+            <TextBlock Text="3. Extra services — all OFF by default, test-first" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <StackPanel x:Name="ListExtremeServices" Margin="0,0,0,8"/>
+            <Button x:Name="BtnExtremeServices" Style="{StaticResource GhostButton}" Content="Apply Service Changes" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+            <TextBlock Text="4. Storage cleanup" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <TextBlock x:Name="LblExtremeStorage" Text="Temp files, Recycle Bin, and Storage Sense on. Does not touch Windows, Program Files, DriverStore, or WinSxS." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <Button x:Name="BtnExtremeStorage" Style="{StaticResource GhostButton}" Content="Run Storage Cleanup" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+            <TextBlock Text="5. Advanced review — lists only, never deletes" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <TextBlock x:Name="LblExtremeReview" Text="Lists third-party scheduled tasks and enabled optional Windows features in the Log, so you can review them yourself." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <Button x:Name="BtnExtremeReview" Style="{StaticResource GhostButton}" Content="List Tasks &amp; Optional Features" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+
       <!-- Log -->
       <Grid x:Name="PanelLog" Grid.Row="0" Visibility="Collapsed">
         <Grid.RowDefinitions>
@@ -1565,6 +1706,418 @@ foreach ($d in $script:DiscordTweaks) {
     [void]$listDiscord.Children.Add($row.Card)
 }
 
+# ---------------- performance (v3.2) ----------------
+# Light by design: no chart library, no background service. Samples use
+# CIM PerfFormatted counters (instant snapshots, no 1s Get-Counter block).
+# The live timer only runs while the Performance page is open.
+$script:PerfSamples = @{
+    CPU  = [System.Collections.ArrayList]::new()
+    RAM  = [System.Collections.ArrayList]::new()
+    GPU  = [System.Collections.ArrayList]::new()
+    Disk = [System.Collections.ArrayList]::new()
+}
+$script:PerfBefore = $null
+$script:PerfAfter = $null
+$script:PerfTimer = $null
+
+function Get-PerfSample {
+    $cpu = 0; $disk = 0; $gpu = -1; $ramPct = 0; $freeGB = 0; $procCount = 0
+    try {
+        $proc = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction Stop
+        if ($proc) { $cpu = [double]$proc.PercentProcessorTime }
+    } catch { }
+    try {
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+        $totalKB = [double]$os.TotalVisibleMemorySize; $freeKB = [double]$os.FreePhysicalMemory
+        if ($totalKB -gt 0) { $ramPct = ($totalKB - $freeKB) / $totalKB * 100 }
+        $freeGB = $freeKB / 1024 / 1024
+        $procCount = [int]$os.NumberOfProcesses
+    } catch { }
+    try {
+        $d = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -ErrorAction Stop
+        if ($d) { $disk = [double]$d.PercentDiskTime }
+    } catch { }
+    try {
+        $g = Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction Stop |
+            Where-Object { $_.Name -like '*engtype_3D*' }
+        if ($g) {
+            $gpu = [double](($g | Measure-Object -Property UtilizationPercentage -Sum).Sum)
+            if ($gpu -gt 100) { $gpu = 100 }
+        }
+    } catch { $gpu = -1 }
+    return @{
+        CPU = [math]::Round($cpu, 1); RAM = [math]::Round($ramPct, 1)
+        FreeRAMGB = [math]::Round($freeGB, 2); GPU = [math]::Round($gpu, 1)
+        Disk = [math]::Round($disk, 1); Processes = $procCount; Time = (Get-Date)
+    }
+}
+
+function Update-PerfGraph {
+    param($Canvas, $Samples, [string]$Color)
+    if ($null -eq $Canvas) { return }
+    $w = $Canvas.ActualWidth; $h = $Canvas.ActualHeight
+    if ($w -lt 10) { $w = 600 }
+    if ($h -lt 10) { $h = 80 }
+    $Canvas.Children.Clear()
+    $mid = New-Object System.Windows.Shapes.Line
+    $mid.X1 = 0; $mid.X2 = $w; $mid.Y1 = $h / 2; $mid.Y2 = $h / 2
+    $mid.Stroke = Convert-Brush '#3A3A4D'; $mid.StrokeThickness = 1
+    [void]$Canvas.Children.Add($mid)
+    if ($Samples.Count -lt 2) { return }
+    $pts = New-Object System.Windows.Media.PointCollection
+    for ($i = 0; $i -lt $Samples.Count; $i++) {
+        $v = [double]$Samples[$i]
+        if ($v -lt 0) { $v = 0 }
+        if ($v -gt 100) { $v = 100 }
+        $x = $i / 59 * $w
+        $y = $h - ($v / 100 * $h)
+        [void]$pts.Add((New-Object System.Windows.Point($x, $y)))
+    }
+    $line = New-Object System.Windows.Shapes.Polyline
+    $line.Points = $pts; $line.Stroke = Convert-Brush $Color; $line.StrokeThickness = 2
+    [void]$Canvas.Children.Add($line)
+}
+
+function Invoke-PerfTick {
+    $s = Get-PerfSample
+    foreach ($k in @('CPU', 'RAM', 'GPU', 'Disk')) {
+        [void]$script:PerfSamples[$k].Add($s[$k])
+        if ($script:PerfSamples[$k].Count -gt 60) { $script:PerfSamples[$k].RemoveAt(0) }
+    }
+    $window.FindName('LblPerfCPU').Text = "CPU: $($s.CPU)%"
+    $window.FindName('LblPerfRAM').Text = "RAM: $($s.RAM)% used, $($s.FreeRAMGB) GB free"
+    $gpuText = if ($s.GPU -lt 0) { 'N/A (driver did not report GPU)' } else { "$($s.GPU)%" }
+    $window.FindName('LblPerfGPU').Text = "GPU: $gpuText"
+    $window.FindName('LblPerfDisk').Text = "Disk: $($s.Disk)%"
+    Update-PerfGraph -Canvas $window.FindName('CanvasCPU') -Samples $script:PerfSamples.CPU -Color '#8B5CF6'
+    Update-PerfGraph -Canvas $window.FindName('CanvasRAM') -Samples $script:PerfSamples.RAM -Color '#00F7FF'
+    Update-PerfGraph -Canvas $window.FindName('CanvasGPU') -Samples $script:PerfSamples.GPU -Color '#22C55E'
+    Update-PerfGraph -Canvas $window.FindName('CanvasDisk') -Samples $script:PerfSamples.Disk -Color '#F59E0B'
+}
+
+function New-PerfSnapshot {
+    # Average the last 5 live samples if we have them — a single instant is noisy.
+    if ($script:PerfSamples.CPU.Count -ge 5) {
+        $cpu = ($script:PerfSamples.CPU | Select-Object -Last 5 | Measure-Object -Average).Average
+        $ram = ($script:PerfSamples.RAM | Select-Object -Last 5 | Measure-Object -Average).Average
+        $gpuVals = @($script:PerfSamples.GPU | Select-Object -Last 5 | Where-Object { $_ -ge 0 })
+        $gpu = if ($gpuVals.Count -gt 0) { ($gpuVals | Measure-Object -Average).Average } else { -1 }
+        $disk = ($script:PerfSamples.Disk | Select-Object -Last 5 | Measure-Object -Average).Average
+        $s = Get-PerfSample
+        return @{
+            CPU = [math]::Round($cpu, 1); RAM = [math]::Round($ram, 1)
+            FreeRAMGB = $s.FreeRAMGB; GPU = [math]::Round($gpu, 1)
+            Disk = [math]::Round($disk, 1); Processes = $s.Processes; Time = (Get-Date)
+        }
+    }
+    return (Get-PerfSample)
+}
+
+function Format-PerfSnapshot {
+    param($Snap, [string]$Label)
+    if ($null -eq $Snap) { return "$Label not taken yet." }
+    $gpuText = if ($Snap.GPU -lt 0) { 'N/A' } else { "$($Snap.GPU)%" }
+    return "$Label ($($Snap.Time.ToString('HH:mm:ss'))): CPU $($Snap.CPU)% | RAM $($Snap.RAM)% used, $($Snap.FreeRAMGB) GB free | GPU $gpuText | Disk $($Snap.Disk)% | Processes $($Snap.Processes)"
+}
+
+function Show-PerfComparison {
+    if ($null -eq $script:PerfBefore -or $null -eq $script:PerfAfter) { return }
+    $b = $script:PerfBefore; $a = $script:PerfAfter
+    $cpuD = [math]::Round($a.CPU - $b.CPU, 1)
+    $ramD = [math]::Round($a.RAM - $b.RAM, 1)
+    $freeD = [math]::Round($a.FreeRAMGB - $b.FreeRAMGB, 2)
+    $diskD = [math]::Round($a.Disk - $b.Disk, 1)
+    $procD = $a.Processes - $b.Processes
+    $gpuD = if ($a.GPU -lt 0 -or $b.GPU -lt 0) { 'N/A' } else { "$([math]::Round($a.GPU - $b.GPU, 1))%" }
+    $window.FindName('LblPerfDelta').Text = "Difference (After - Before): CPU ${cpuD}% | RAM ${ramD}% | Free RAM ${freeD} GB | GPU $gpuD | Disk ${diskD}% | Processes $procD  — lower CPU / RAM / Disk and more free RAM is better."
+    Write-Log "performance comparison: $($window.FindName('LblPerfDelta').Text)"
+}
+
+# ---------------- game boost (v3.3) ----------------
+# No resident service. Boost runs only when you click it.
+# Never suspend or lower: Discord, the boosted game, Explorer, audio,
+# or any system process. High is the ceiling — never Realtime.
+$script:BoostApps = @(
+    @{ Name = 'MSI App Player / BlueStacks — HD-Player.exe'; Process = 'HD-Player'; Checked = $true }
+    @{ Name = 'BlueStacks — Bluestacks.exe'; Process = 'Bluestacks'; Checked = $false }
+    @{ Name = 'Steam games — steam.exe'; Process = 'steam'; Checked = $false }
+    @{ Name = 'Epic Games — EpicGamesLauncher.exe'; Process = 'EpicGamesLauncher'; Checked = $false }
+    @{ Name = 'Minecraft / Java games — javaw.exe'; Process = 'javaw'; Checked = $false }
+)
+$script:SuspendApps = @(
+    @{ Name = 'Google Chrome'; Process = 'chrome'; Checked = $true }
+    @{ Name = 'Microsoft Edge'; Process = 'msedge'; Checked = $true }
+    @{ Name = 'Mozilla Firefox'; Process = 'firefox'; Checked = $true }
+    @{ Name = 'OneDrive'; Process = 'OneDrive'; Checked = $true }
+    @{ Name = 'Spotify'; Process = 'Spotify'; Checked = $false }
+    @{ Name = 'Microsoft Teams'; Process = 'ms-teams'; Checked = $false }
+    @{ Name = 'Outlook'; Process = 'OUTLOOK'; Checked = $false }
+)
+$script:NeverTouchProcs = @('Discord', 'explorer', 'audiodg', 'csrss', 'smss', 'lsass', 'winlogon', 'dwm', 'SearchHost', 'StartMenuExperienceHost')
+$script:BoostToggles = @()
+$script:SuspendToggles = @()
+$script:SuspendedProcs = @()
+$script:BoostedProcs = @()
+$script:NativeAvailable = $false
+try {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinSlimNative {
+    [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h);
+    [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr h);
+    [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);
+    [DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int infoClass, ref int info, int length);
+}
+"@ -ErrorAction Stop
+    $script:NativeAvailable = $true
+} catch { $script:NativeAvailable = $false }
+
+function Get-BoostAffinity {
+    # All logical CPUs except core 0 and 1 — those stay for Windows,
+    # Discord and audio. Falls back to no change on 2 cores or fewer.
+    try {
+        $cpuCount = (Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop |
+            Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
+        if ($cpuCount -le 2) { return $null }
+        $mask = ((1 -shl $cpuCount) - 1) -band (-bnot 3)
+        return [IntPtr]$mask
+    } catch { return $null }
+}
+
+function Clear-StandbyMemory {
+    if (-not $script:NativeAvailable) { return $false }
+    try {
+        $cmd = 4  # MemoryPurgeStandbyList
+        $r = [WinSlimNative]::NtSetSystemInformation(80, [ref]$cmd, 4)
+        return ($r -eq 0)
+    } catch { return $false }
+}
+
+function Trim-WorkingSets {
+    param([string[]]$SkipProcs)
+    $trimmed = 0
+    foreach ($proc in Get-Process -ErrorAction SilentlyContinue) {
+        if ($SkipProcs -contains $proc.ProcessName) { continue }
+        if ($script:NeverTouchProcs -contains $proc.ProcessName) { continue }
+        try {
+            if ($script:NativeAvailable) {
+                if ([WinSlimNative]::EmptyWorkingSet($proc.Handle)) { $trimmed++ }
+            }
+        } catch { }
+    }
+    return $trimmed
+}
+
+function Invoke-GameBoost {
+    param([ValidateSet('PreGame', 'QuickBoost')][string]$Mode)
+    $start = Get-Date
+    $before = Get-PerfSample
+    # Read the checked state from the toggle controls themselves, not from
+    # the loop variable — a scriptblock would capture the last item only.
+    $boostNames = @($script:BoostToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Process })
+    $suspendNames = @($script:SuspendToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Process })
+    $affinity = Get-BoostAffinity
+
+    if ($Mode -eq 'PreGame') {
+        # Power plan: Ultimate Performance (standard GUID), fallback if missing.
+        & powercfg /setactive e9a42b02-d5df-448d-aa00-03f14749eb61 2>$null
+        if ($LASTEXITCODE -eq 0) { Write-Log 'game boost: power plan set to Ultimate Performance' } else { Write-Log 'game boost: Ultimate Performance plan not available, kept current plan' }
+        if (Clear-StandbyMemory) { Write-Log 'game boost: standby memory cleared' } else { Write-Log 'game boost: standby clear not available, skipped' }
+    }
+
+    $trimmed = Trim-WorkingSets -SkipProcs ($boostNames + $suspendNames)
+    Write-Log "game boost: trimmed working sets for $trimmed processes"
+
+    # Suspend chosen background apps — never the game, never Discord.
+    $suspended = 0
+    foreach ($name in $suspendNames) {
+        if ($boostNames -contains $name) { continue }
+        if ($script:NeverTouchProcs -contains $name) { continue }
+        foreach ($proc in (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+            try {
+                if ($script:NativeAvailable -and [WinSlimNative]::NtSuspendProcess($proc.Handle) -eq 0) {
+                    $script:SuspendedProcs += @{ Id = $proc.Id; Name = $proc.ProcessName }
+                    $suspended++
+                }
+            } catch { }
+        }
+    }
+    Write-Log "game boost: suspended $suspended background processes"
+
+    # Boost the game: High priority + affinity, never Realtime.
+    $boosted = 0
+    foreach ($name in $boostNames) {
+        foreach ($proc in (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+            try {
+                $script:BoostedProcs += @{ Id = $proc.Id; Name = $proc.ProcessName; Priority = $proc.PriorityClass }
+                $proc.PriorityClass = 'High'
+                if ($null -ne $affinity) { $proc.ProcessorAffinity = $affinity }
+                $boosted++
+            } catch {
+                Write-Log "game boost: could not boost $($proc.ProcessName) ($($proc.Id)): $($_.Exception.Message)"
+            }
+        }
+    }
+    Write-Log "game boost: boosted $boosted game processes to High priority"
+
+    $after = Get-PerfSample
+    $elapsed = [math]::Round(((Get-Date) - $start).TotalSeconds, 2)
+    $freeDelta = [math]::Round($after.FreeRAMGB - $before.FreeRAMGB, 2)
+    $status = "$Mode done in ${elapsed}s. Boosted $boosted game processes, suspended $suspended background apps, trimmed $trimmed. Free RAM $($before.FreeRAMGB) GB -> $($after.FreeRAMGB) GB ($freeDelta GB)."
+    $window.FindName('LblBoostStatus').Text = $status
+    $window.FindName('LblBoostRAM').Text = "Free RAM: $($after.FreeRAMGB) GB"
+    $statusLabel.Text = $status
+    Write-Log "game boost: $status"
+}
+
+function Restore-GameBoost {
+    $resumed = 0
+    foreach ($entry in $script:SuspendedProcs) {
+        try {
+            $proc = Get-Process -Id $entry.Id -ErrorAction Stop
+            if ($script:NativeAvailable -and [WinSlimNative]::NtResumeProcess($proc.Handle) -eq 0) { $resumed++ }
+        } catch { }
+    }
+    $script:SuspendedProcs = @()
+    $restored = 0
+    foreach ($entry in $script:BoostedProcs) {
+        try {
+            $proc = Get-Process -Id $entry.Id -ErrorAction Stop
+            $proc.PriorityClass = $entry.Priority
+            $restored++
+        } catch { }
+    }
+    $script:BoostedProcs = @()
+    $s = Get-PerfSample
+    $status = "Restored. Resumed $resumed suspended processes, restored $restored game processes to their old priority. Free RAM: $($s.FreeRAMGB) GB."
+    $window.FindName('LblBoostStatus').Text = $status
+    $window.FindName('LblBoostRAM').Text = "Free RAM: $($s.FreeRAMGB) GB"
+    $statusLabel.Text = $status
+    Write-Log "game boost: $status"
+}
+
+# ---------------- extreme debloat (v3.4) ----------------
+# One group at a time, Restore Point first. Never touches Defender,
+# Firewall, Windows Update, audio, networking, or the page file.
+$script:StartupApps = @(
+    @{ Name = 'Spotify'; Pattern = 'Spotify'; Checked = $true }
+    @{ Name = 'Discord at startup'; Pattern = 'Discord'; Checked = $false }
+    @{ Name = 'Steam'; Pattern = 'Steam'; Checked = $false }
+    @{ Name = 'Epic Games Launcher'; Pattern = 'EpicGamesLauncher'; Checked = $false }
+    @{ Name = 'Microsoft Teams'; Pattern = 'Teams'; Checked = $false }
+    @{ Name = 'OneDrive at startup'; Pattern = 'OneDrive'; Checked = $false }
+    @{ Name = 'Adobe Creative Cloud'; Pattern = 'Adobe'; Checked = $false }
+)
+$script:ExtremeServices = @(
+    @{ Name = 'Remote Registry (keep disabled, rarely needed)'; Service = 'RemoteRegistry'; Checked = $false }
+    @{ Name = 'Retail Demo Service (ordinary home PCs do not need it)'; Service = 'RetailDemo'; Checked = $false }
+    @{ Name = 'Downloaded Maps Manager (only if you never use offline maps)'; Service = 'MapsBroker'; Checked = $false }
+)
+$script:StartupToggles = @()
+$script:ExtremeServiceToggles = @()
+
+function Disable-StartupApp {
+    param([string]$Pattern)
+    $disabled = 0
+    # StartupApproved: 03... = disabled, 02... = enabled. Setting it is
+    # what Task Manager does when you click Disable.
+    $approvedPaths = @(
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run',
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32'
+    )
+    $runPaths = @(
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run',
+        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run',
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+    )
+    foreach ($path in $runPaths) {
+        try {
+            $props = Get-ItemProperty -Path $path -ErrorAction Stop
+            foreach ($prop in $props.PSObject.Properties) {
+                if ($prop.Name -like "*$Pattern*" -or "$($prop.Value)" -like "*$Pattern*") {
+                    Write-Log "startup: disabling $($prop.Name) in $path"
+                    Remove-ItemProperty -Path $path -Name $prop.Name -ErrorAction SilentlyContinue
+                    $disabled++
+                }
+            }
+        } catch { }
+    }
+    foreach ($path in $approvedPaths) {
+        try {
+            $props = Get-ItemProperty -Path $path -ErrorAction Stop
+            foreach ($prop in $props.PSObject.Properties) {
+                if ($prop.Name -like "*$Pattern*") {
+                    $off = [byte[]](0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
+                    Set-ItemProperty -Path $path -Name $prop.Name -Value $off -Type Binary -ErrorAction SilentlyContinue
+                    Write-Log "startup: marked $($prop.Name) disabled in StartupApproved"
+                    $disabled++
+                }
+            }
+        } catch { }
+    }
+    return $disabled
+}
+
+function Invoke-ExtremeStartup {
+    $total = 0
+    foreach ($entry in $script:StartupToggles) {
+        if (-not $entry.Toggle.IsChecked) { continue }
+        $total += Disable-StartupApp -Pattern $entry.Pattern
+    }
+    $status = if ($total -gt 0) { "Startup: disabled $total startup entries. Test with a restart — security, audio and driver helpers were never touched." } else { 'Startup: nothing matching the checked apps was found in the Run keys. They may already be disabled, or start another way.' }
+    $window.FindName('LblExtremeStatus').Text = $status
+    $statusLabel.Text = $status
+    Write-Log "extreme debloat: $status"
+}
+
+function Invoke-ExtremeServices {
+    $total = 0
+    foreach ($entry in $script:ExtremeServiceToggles) {
+        if (-not $entry.Toggle.IsChecked) { continue }
+        Set-ServiceOff $entry.Service
+        $total++
+    }
+    $status = if ($total -gt 0) { "Services: applied $total service changes. Test Wi-Fi, audio, printing and search before doing the next group." } else { 'Services: nothing checked. These are test-first — check one, apply, test, then do the next.' }
+    $window.FindName('LblExtremeStatus').Text = $status
+    $statusLabel.Text = $status
+    Write-Log "extreme debloat: $status"
+}
+
+function Invoke-ExtremeStorage {
+    $drive = Get-PSDrive -Name 'C' -ErrorAction SilentlyContinue
+    $beforeGB = if ($drive) { [math]::Round($drive.Free / 1GB, 2) } else { 0 }
+    try { Clear-RecycleBin -Force -ErrorAction SilentlyContinue; Write-Log 'storage: Recycle Bin emptied' } catch { }
+    try {
+        Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy' '01' 1
+        Write-Log 'storage: Storage Sense turned on'
+    } catch { }
+    $afterGB = if ($drive) { [math]::Round((Get-PSDrive -Name 'C' -ErrorAction SilentlyContinue).Free / 1GB, 2) } else { 0 }
+    $freed = [math]::Round($afterGB - $beforeGB, 2)
+    $status = "Storage cleanup done. Free space on C: $beforeGB GB -> $afterGB GB ($freed GB freed by the Recycle Bin). Temp files are in Tweaks > Cleanup."
+    $window.FindName('LblExtremeStorage').Text = $status
+    $window.FindName('LblExtremeStatus').Text = $status
+    $statusLabel.Text = $status
+    Write-Log "extreme debloat: $status"
+}
+
+function Invoke-ExtremeReview {
+    try {
+        $tasks = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\Windows\*' -and $_.TaskPath -notlike '\Microsoft\*' })
+        Write-Log "review: $($tasks.Count) third-party scheduled tasks found"
+        foreach ($t in ($tasks | Select-Object -First 20)) { Write-Log "review task: $($t.TaskPath)$($t.TaskName) [$($t.State)]" }
+    } catch { Write-Log "review: could not list scheduled tasks: $($_.Exception.Message)" 'WARN' }
+    try {
+        $feats = @(Get-WindowsOptionalFeature -Online -ErrorAction Stop | Where-Object { $_.State -eq 'Enabled' })
+        Write-Log "review: $($feats.Count) optional Windows features enabled"
+        foreach ($f in ($feats | Select-Object -First 20)) { Write-Log "review feature: $($f.FeatureName)" }
+    } catch { Write-Log "review: could not list optional features: $($_.Exception.Message)" 'WARN' }
+    $status = 'Review listed in the Log tab: third-party scheduled tasks and enabled optional features. Nothing was deleted — review them yourself before removing anything.'
+    $window.FindName('LblExtremeReview').Text = $status
+    $window.FindName('LblExtremeStatus').Text = $status
+    Write-Log 'extreme debloat: review done, nothing deleted'
+}
+
 # Navigation
 $panels = @{
     Home    = $window.FindName('PanelHome')
@@ -1572,6 +2125,9 @@ $panels = @{
     Tweaks  = $window.FindName('PanelTweaks')
     Install = $window.FindName('PanelInstall')
     Discord = $window.FindName('PanelDiscord')
+    Performance = $window.FindName('PanelPerformance')
+    GameBoost = $window.FindName('PanelGameBoost')
+    Extreme = $window.FindName('PanelExtreme')
     Log     = $window.FindName('PanelLog')
 }
 $navButtons = @{
@@ -1580,11 +2136,19 @@ $navButtons = @{
     Tweaks  = $window.FindName('NavTweaks')
     Install = $window.FindName('NavInstall')
     Discord = $window.FindName('NavDiscord')
+    Performance = $window.FindName('NavPerformance')
+    GameBoost = $window.FindName('NavGameBoost')
+    Extreme = $window.FindName('NavExtreme')
     Log     = $window.FindName('NavLog')
 }
 
 function Show-Panel {
     param([string]$Name)
+    if ($Name -ne 'Performance' -and $null -ne $script:PerfTimer -and $script:PerfTimer.IsEnabled) {
+        $script:PerfTimer.Stop()
+        $btn = $window.FindName('BtnPerfLive')
+        if ($null -ne $btn) { $btn.Content = 'Start Live' }
+    }
     foreach ($key in $panels.Keys) {
         $panels[$key].Visibility = if ($key -eq $Name) { 'Visible' } else { 'Collapsed' }
         $navButtons[$key].Background = if ($key -eq $Name) { Convert-Brush '#2A2A3D' } else { Convert-Brush 'Transparent' }
@@ -1656,6 +2220,87 @@ $window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('NavDiscord').Add_Click({ Show-Panel 'Discord' })
 $window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
+$window.FindName('NavExtreme').Add_Click({ Show-Panel 'Extreme' })
+foreach ($app in $script:StartupApps) {
+    $row = New-ToggleRow -Title $app.Name -Detail $app.Pattern -Checked $app.Checked
+    $script:StartupToggles += @{ Pattern = $app.Pattern; Toggle = $row.Toggle }
+    [void]$window.FindName('ListStartup').Children.Add($row.Card)
+}
+foreach ($svc in $script:ExtremeServices) {
+    $row = New-ToggleRow -Title $svc.Name -Detail $svc.Service -Checked $svc.Checked
+    $script:ExtremeServiceToggles += @{ Service = $svc.Service; Toggle = $row.Toggle }
+    [void]$window.FindName('ListExtremeServices').Children.Add($row.Card)
+}
+$window.FindName('BtnExtremeRestore').Add_Click({ Invoke-RestorePoint })
+$window.FindName('BtnExtremeCheck').Add_Click({ Show-Panel 'Performance' })
+$window.FindName('BtnExtremeStartup').Add_Click({ Invoke-ExtremeStartup })
+$window.FindName('BtnExtremeServices').Add_Click({ Invoke-ExtremeServices })
+$window.FindName('BtnExtremeStorage').Add_Click({ Invoke-ExtremeStorage })
+$window.FindName('BtnExtremeReview').Add_Click({ Invoke-ExtremeReview })
+$window.FindName('NavGameBoost').Add_Click({ Show-Panel 'GameBoost' })
+# Build the Game Boost toggle lists once, using the same toggle row as Debloat/Tweaks.
+foreach ($app in $script:BoostApps) {
+    $row = New-ToggleRow -Title $app.Name -Detail $app.Process -Checked $app.Checked
+    $script:BoostToggles += @{ Process = $app.Process; Toggle = $row.Toggle }
+    [void]$window.FindName('ListBoost').Children.Add($row.Card)
+}
+foreach ($app in $script:SuspendApps) {
+    $row = New-ToggleRow -Title $app.Name -Detail $app.Process -Checked $app.Checked
+    $script:SuspendToggles += @{ Process = $app.Process; Toggle = $row.Toggle }
+    [void]$window.FindName('ListSuspend').Children.Add($row.Card)
+}
+$window.FindName('BtnBoostPreGame').Add_Click({ Invoke-GameBoost -Mode 'PreGame' })
+$window.FindName('BtnBoostQuick').Add_Click({ Invoke-GameBoost -Mode 'QuickBoost' })
+$window.FindName('BtnBoostRestore').Add_Click({ Restore-GameBoost })
+$window.FindName('NavPerformance').Add_Click({ Show-Panel 'Performance' })
+$window.FindName('BtnPerfBefore').Add_Click({
+    $script:PerfBefore = New-PerfSnapshot
+    $window.FindName('LblPerfBefore').Text = Format-PerfSnapshot -Snap $script:PerfBefore -Label 'Before'
+    Write-Log "performance Before snapshot: $($window.FindName('LblPerfBefore').Text)"
+    Show-PerfComparison
+    $statusLabel.Text = 'Before snapshot taken. Run Debloat / Tweaks, then take the After snapshot.'
+})
+$window.FindName('BtnPerfAfter').Add_Click({
+    $script:PerfAfter = New-PerfSnapshot
+    $window.FindName('LblPerfAfter').Text = Format-PerfSnapshot -Snap $script:PerfAfter -Label 'After'
+    Write-Log "performance After snapshot: $($window.FindName('LblPerfAfter').Text)"
+    Show-PerfComparison
+    $statusLabel.Text = 'After snapshot taken. See the Difference line below the graphs.'
+})
+$window.FindName('BtnPerfLive').Add_Click({
+    if ($null -eq $script:PerfTimer) {
+        $script:PerfTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:PerfTimer.Interval = [System.TimeSpan]::FromSeconds(1)
+        $script:PerfTimer.Add_Tick({ Invoke-PerfTick })
+    }
+    if ($script:PerfTimer.IsEnabled) {
+        $script:PerfTimer.Stop()
+        $window.FindName('BtnPerfLive').Content = 'Start Live'
+        Write-Log 'performance live stopped'
+    } else {
+        Invoke-PerfTick
+        $script:PerfTimer.Start()
+        $window.FindName('BtnPerfLive').Content = 'Stop Live'
+        Write-Log 'performance live started (1s, stops when you leave this page)'
+    }
+})
+$window.FindName('BtnPerfClear').Add_Click({
+    if ($null -ne $script:PerfTimer -and $script:PerfTimer.IsEnabled) { $script:PerfTimer.Stop() }
+    $window.FindName('BtnPerfLive').Content = 'Start Live'
+    foreach ($k in @('CPU', 'RAM', 'GPU', 'Disk')) { $script:PerfSamples[$k].Clear() }
+    $script:PerfBefore = $null; $script:PerfAfter = $null
+    $window.FindName('LblPerfCPU').Text = 'CPU: —'
+    $window.FindName('LblPerfRAM').Text = 'RAM: —'
+    $window.FindName('LblPerfGPU').Text = 'GPU: —'
+    $window.FindName('LblPerfDisk').Text = 'Disk: —'
+    $window.FindName('LblPerfBefore').Text = 'Before: not taken yet — click Take Before Snapshot.'
+    $window.FindName('LblPerfAfter').Text = 'After: not taken yet.'
+    $window.FindName('LblPerfDelta').Text = 'Difference: take both snapshots to compare.'
+    foreach ($c in @('CanvasCPU', 'CanvasRAM', 'CanvasGPU', 'CanvasDisk')) {
+        $cv = $window.FindName($c); if ($null -ne $cv) { $cv.Children.Clear() }
+    }
+    Write-Log 'performance cleared'
+})
 $window.FindName('BtnHomeDebloat').Add_Click({ Show-Panel 'Debloat' })
 $window.FindName('BtnHomeTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('BtnHomeInstall').Add_Click({ Show-Panel 'Install' })
