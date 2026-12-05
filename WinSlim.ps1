@@ -43,6 +43,10 @@
     v6.1 (2026-12-05) — loading splash: a big WIN banner in the
     console while the window loads. This also restores the v6 pages,
     which a bad v5.2 push briefly overwrote on main (fixed same day).
+    v7 (2026-12-05) — privacy fold-in (57 new Privacy tweaks: app
+    permissions, lock screen, search, sync, Edge), Updates profiles
+    tab (Recommended / Windows Default / Disable Updates), and the
+    Install catalog grown from 12 to 31 apps in categories.
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -52,6 +56,7 @@
       Tweaks  — disable telemetry, ads, background apps, and more
       Install — install common apps with winget
       Discord — trim Discord's RAM use (HWA off, cache clear, no autostart)
+      Updates — Windows Update profiles (Recommended / Default / Disable)
       Performance — live CPU / RAM / GPU / Disk graphs + Before/After
       Game Boost — PreGame / QuickBoost / Restore for smoother games
       Extreme Debloat — startup, services, storage, review, one group at a time
@@ -93,7 +98,7 @@ function Show-WinSlimSplash {
     foreach ($line in $banner) { Write-Host $line -ForegroundColor Magenta }
     Write-Host '====WinSlim====' -ForegroundColor Magenta
     Write-Host '====Windows Debloat & Tweaks====' -ForegroundColor Magenta
-    Write-Host ("WinSlim v6.1 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
+    Write-Host ("WinSlim v7 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
 }
 Show-WinSlimSplash
 
@@ -235,22 +240,117 @@ $script:Tweaks = @(
     @{ Id = 'startup-delay';         Name = 'System: Disable 10s startup delay for desktop apps';          Checked = $false }
     @{ Id = 'power-throttling-off';  Name = 'Power: Disable Power Throttling (full speed for background apps)'; Checked = $false }
     @{ Id = 'nagle-off';             Name = 'Network: Disable Nagle algorithm for lower gaming latency';     Checked = $false }
+    # --- Privacy fold-in (v7) — app permissions: one toggle per permission ---
+    @{ Id = 'app-camera-off';       Name = 'Privacy: Disable app access to camera';                    Checked = $false }
+    @{ Id = 'app-mic-off';          Name = 'Privacy: Disable app access to microphone';                Checked = $false }
+    @{ Id = 'app-contacts-off';     Name = 'Privacy: Disable app access to contacts';                  Checked = $false }
+    @{ Id = 'app-calendar-off';     Name = 'Privacy: Disable app access to calendar';                  Checked = $false }
+    @{ Id = 'app-phonecalls-off';   Name = 'Privacy: Disable app access to phone calls';               Checked = $false }
+    @{ Id = 'app-callhistory-off';  Name = 'Privacy: Disable app access to call history';              Checked = $false }
+    @{ Id = 'app-email-off';        Name = 'Privacy: Disable app access to email';                      Checked = $false }
+    @{ Id = 'app-tasks-off';        Name = 'Privacy: Disable app access to tasks';                      Checked = $false }
+    @{ Id = 'app-messages-off';     Name = 'Privacy: Disable app access to messages';                  Checked = $false }
+    @{ Id = 'app-notif-access-off'; Name = 'Privacy: Disable app access to notifications';             Checked = $false }
+    @{ Id = 'app-accountinfo-off';  Name = 'Privacy: Disable app access to account info';              Checked = $false }
+    @{ Id = 'app-diagnostics-off';  Name = 'Privacy: Disable app access to diagnostics info';          Checked = $false }
+    @{ Id = 'app-documents-off';    Name = 'Privacy: Disable app access to documents';                 Checked = $false }
+    @{ Id = 'app-images-off';       Name = 'Privacy: Disable app access to pictures';                  Checked = $false }
+    @{ Id = 'app-videos-off';       Name = 'Privacy: Disable app access to videos';                    Checked = $false }
+    @{ Id = 'app-motion-off';       Name = 'Privacy: Disable app access to motion data';               Checked = $false }
+    @{ Id = 'app-radios-off';       Name = 'Privacy: Disable app access to radios (Wi-Fi/Bluetooth)';  Checked = $false }
+    # --- Privacy fold-in (v7) — Windows lock screen, search, tips, sync ---
+    @{ Id = 'spotlight-off';        Name = 'Privacy: Disable Windows Spotlight & lock screen fun facts';  Checked = $true  }
+    @{ Id = 'lockscreen-notif-off'; Name = 'Privacy: Disable notifications on lock screen';               Checked = $true  }
+    @{ Id = 'cloud-search-off';     Name = 'Privacy: Disable cloud content search (Microsoft + work/school accounts)'; Checked = $true }
+    @{ Id = 'search-history-off';   Name = 'Privacy: Disable device search history';                      Checked = $true  }
+    @{ Id = 'meetnow-off';          Name = 'Privacy: Disable Meet Now icon in taskbar (Windows 10)';      Checked = $true  }
+    @{ Id = 'people-off';           Name = 'Privacy: Disable People icon in taskbar (Windows 10)';        Checked = $true  }
+    @{ Id = 'tips-off';             Name = 'Privacy: Disable tips, tricks & suggestions (Start, Settings, setup)'; Checked = $true }
+    @{ Id = 'toast-off';            Name = 'Privacy: Disable app notifications (banners)';                Checked = $false }
+    @{ Id = 'text-suggest-off';     Name = 'Privacy: Disable text suggestions on software keyboard';      Checked = $false }
+    @{ Id = 'lang-list-off';        Name = 'Privacy: Stop websites accessing your language list';         Checked = $false }
+    @{ Id = 'wmp-diag-off';         Name = 'Privacy: Disable Windows Media Player diagnostics';           Checked = $true  }
+    @{ Id = 'trackprogs-off';       Name = 'Privacy: Stop Windows tracking app launches';                 Checked = $true  }
+    @{ Id = 'delivery-opt-off';     Name = 'Privacy: Disable Delivery Optimization (no P2P update sharing)'; Checked = $true }
+    @{ Id = 'voice-lock-off';       Name = 'Privacy: Disable voice activation above lock screen';         Checked = $false }
+    @{ Id = 'store-search-off';     Name = 'Privacy: Disable Store & web suggestions in Start search';    Checked = $true  }
+    # --- Privacy fold-in (v7) — sync ---
+    @{ Id = 'sync-off';             Name = 'Privacy: Disable sync of all settings';                       Checked = $true  }
+    @{ Id = 'sync-design-off';      Name = 'Privacy: Disable sync of design (theme) settings';            Checked = $true  }
+    @{ Id = 'sync-browser-off';     Name = 'Privacy: Disable sync of browser settings';                   Checked = $true  }
+    @{ Id = 'sync-credentials-off'; Name = 'Privacy: Disable sync of credentials (passwords)';            Checked = $true  }
+    @{ Id = 'sync-language-off';    Name = 'Privacy: Disable sync of language settings';                  Checked = $true  }
+    # --- Privacy fold-in (v7) — Edge ---
+    @{ Id = 'edge-tracking-off';       Name = 'Privacy: Edge: Strict tracking prevention (may break parts of some sites)'; Checked = $false }
+    @{ Id = 'edge-prediction-off';     Name = 'Privacy: Edge: Disable page prediction (preload)';                    Checked = $true  }
+    @{ Id = 'edge-search-suggest-off'; Name = 'Privacy: Edge: Disable search & website suggestions';                Checked = $true  }
+    @{ Id = 'edge-autofill-address-off'; Name = 'Privacy: Edge: Disable address autofill (form suggestions)';       Checked = $true  }
+    @{ Id = 'edge-autofill-cc-off';    Name = 'Privacy: Edge: Disable credit-card autofill';                        Checked = $true  }
+    @{ Id = 'edge-shopping-off';       Name = 'Privacy: Edge: Disable shopping assistant';                          Checked = $true  }
+    @{ Id = 'edge-bar-off';            Name = 'Privacy: Edge: Disable Edge bar';                                     Checked = $true  }
+    @{ Id = 'edge-sidebar-off';        Name = 'Privacy: Edge: Disable Sidebar';                                     Checked = $true  }
+    @{ Id = 'edge-feedback-off';       Name = 'Privacy: Edge: Disable user feedback in toolbar';                    Checked = $true  }
+    @{ Id = 'edge-firstrun-off';       Name = 'Privacy: Edge: Hide first-run experience & splash screen';            Checked = $true  }
+    @{ Id = 'edge-spotlight-off';      Name = 'Privacy: Edge: Disable spotlight experiences & recommendations';       Checked = $true  }
+    @{ Id = 'edge-ntp-content-off';    Name = 'Privacy: Edge: Disable content on new tab page';                      Checked = $true  }
+    @{ Id = 'edge-ntp-bingchat-off';   Name = 'Privacy: Edge: Disable Bing Chat on new tab page';                    Checked = $true  }
+    @{ Id = 'edge-ai-themes-off';      Name = 'Privacy: Edge: Disable AI-generated themes';                          Checked = $true  }
+    @{ Id = 'edge-ai-apis-off';        Name = 'Privacy: Edge: Disable built-in AI APIs for websites';                Checked = $true  }
+    @{ Id = 'edge-compose-off';        Name = 'Privacy: Edge: Disable inline Compose';                               Checked = $true  }
+    @{ Id = 'edge-copilot-context-off'; Name = 'Privacy: Edge: Disable Copilot access to page context';              Checked = $true  }
+    @{ Id = 'edge-spellcheck-off';     Name = 'Privacy: Edge: Disable enhanced spell checking (cloud Editor)';        Checked = $true  }
+    @{ Id = 'edge-signin-off';         Name = 'Privacy: Edge: Disable automatic sign-in from web to browser';         Checked = $true  }
+    @{ Id = 'edge-defaultbrowser-off'; Name = 'Privacy: Edge: Disable prompts to make Edge the default browser';     Checked = $true  }
 )
 
 # ---------------- data: apps to install (winget) ----------------
 $script:InstallApps = @(
-    @{ Name = 'VS Code';          WingetId = 'Microsoft.VisualStudioCode';  Checked = $true  }
-    @{ Name = 'Git';              WingetId = 'Git.Git';                     Checked = $true  }
-    @{ Name = '7-Zip';            WingetId = '7zip.7zip';                   Checked = $true  }
-    @{ Name = 'Windows Terminal'; WingetId = 'Microsoft.WindowsTerminal';   Checked = $true  }
-    @{ Name = 'Google Chrome';    WingetId = 'Google.Chrome';               Checked = $false }
-    @{ Name = 'Mozilla Firefox';  WingetId = 'Mozilla.Firefox';             Checked = $false }
-    @{ Name = 'Python 3.12';      WingetId = 'Python.Python.3.12';          Checked = $false }
-    @{ Name = 'VLC';              WingetId = 'VideoLAN.VLC';                Checked = $false }
-    @{ Name = 'Notepad++';        WingetId = 'Notepad++.Notepad++';         Checked = $false }
-    @{ Name = 'Discord';          WingetId = 'Discord.Discord';             Checked = $false }
-    @{ Name = 'Steam';            WingetId = 'Valve.Steam';                 Checked = $false }
-    @{ Name = 'PowerToys';        WingetId = 'Microsoft.PowerToys';         Checked = $false }
+    # --- Browsers ---
+    @{ Name = 'Google Chrome';    WingetId = 'Google.Chrome';               Category = 'Browsers';       Checked = $false }
+    @{ Name = 'Mozilla Firefox';  WingetId = 'Mozilla.Firefox';             Category = 'Browsers';       Checked = $false }
+    @{ Name = 'Brave';            WingetId = 'Brave.Brave';                 Category = 'Browsers';       Checked = $false }
+
+    # --- Communications ---
+    @{ Name = 'Discord';          WingetId = 'Discord.Discord';             Category = 'Communications'; Checked = $false }
+    @{ Name = 'Zoom';             WingetId = 'Zoom.Zoom';                   Category = 'Communications'; Checked = $false }
+    @{ Name = 'Slack';            WingetId = 'SlackTechnologies.Slack';     Category = 'Communications'; Checked = $false }
+
+    # --- Development ---
+    @{ Name = 'VS Code';          WingetId = 'Microsoft.VisualStudioCode';  Category = 'Development';    Checked = $true  }
+    @{ Name = 'Git';              WingetId = 'Git.Git';                     Category = 'Development';    Checked = $true  }
+    @{ Name = 'Python 3.12';      WingetId = 'Python.Python.3.12';          Category = 'Development';    Checked = $false }
+    @{ Name = 'Notepad++';        WingetId = 'Notepad++.Notepad++';         Category = 'Development';    Checked = $false }
+    @{ Name = 'Docker Desktop';   WingetId = 'Docker.DockerDesktop';        Category = 'Development';    Checked = $false }
+    @{ Name = 'Postman';          WingetId = 'Postman.Postman';             Category = 'Development';    Checked = $false }
+
+    # --- Document ---
+    @{ Name = 'LibreOffice';      WingetId = 'TheDocumentFoundation.LibreOffice'; Category = 'Document'; Checked = $false }
+
+    # --- Games ---
+    @{ Name = 'Steam';            WingetId = 'Valve.Steam';                 Category = 'Games';          Checked = $false }
+
+    # --- Microsoft Tools ---
+    @{ Name = 'Windows Terminal'; WingetId = 'Microsoft.WindowsTerminal';   Category = 'Microsoft Tools'; Checked = $true  }
+    @{ Name = 'PowerToys';        WingetId = 'Microsoft.PowerToys';         Category = 'Microsoft Tools'; Checked = $false }
+
+    # --- Multimedia Tools ---
+    @{ Name = 'VLC';              WingetId = 'VideoLAN.VLC';                Category = 'Multimedia Tools'; Checked = $false }
+    @{ Name = 'OBS Studio';       WingetId = 'OBSProject.OBSStudio';        Category = 'Multimedia Tools'; Checked = $false }
+    @{ Name = 'Spotify';          WingetId = 'Spotify.Spotify';             Category = 'Multimedia Tools'; Checked = $false }
+    @{ Name = 'Audacity';         WingetId = 'Audacity.Audacity';           Category = 'Multimedia Tools'; Checked = $false }
+    @{ Name = 'HandBrake';        WingetId = 'HandBrake.HandBrake';         Category = 'Multimedia Tools'; Checked = $false }
+
+    # --- Utilities ---
+    @{ Name = '7-Zip';            WingetId = '7zip.7zip';                   Category = 'Utilities';      Checked = $true  }
+    @{ Name = 'qBittorrent';      WingetId = 'qBittorrent.qBittorrent';     Category = 'Utilities';      Checked = $false }
+    @{ Name = 'Everything';       WingetId = 'voidtools.Everything';        Category = 'Utilities';      Checked = $false }
+    @{ Name = 'Bitwarden';        WingetId = 'Bitwarden.Bitwarden';         Category = 'Utilities';      Checked = $false }
+    @{ Name = 'AnyDesk';          WingetId = 'AnyDeskSoftwareGmbH.AnyDesk'; Category = 'Utilities';      Checked = $false }
+    @{ Name = 'F.lux';            WingetId = 'flux.flux';                   Category = 'Utilities';      Checked = $false }
+    @{ Name = 'Google Drive';     WingetId = 'Google.GoogleDrive';          Category = 'Utilities';      Checked = $false }
+    @{ Name = 'Dropbox';          WingetId = 'Dropbox.Dropbox';             Category = 'Utilities';      Checked = $false }
+    @{ Name = 'KeePassXC';        WingetId = 'KeePassXCTeam.KeePassXC';     Category = 'Utilities';      Checked = $false }
+    @{ Name = 'CrystalDiskInfo (Kurei Kei Edition)'; WingetId = 'CrystalDewWorld.CrystalDiskInfo.KureiKeiEdition'; Category = 'Utilities'; Checked = $false }
 )
 
 # ---------------- helpers ----------------
@@ -986,6 +1086,258 @@ function Apply-Tweak {
             }
             Write-Log "Nagle algorithm disabled on $n interface(s)"
         }
+        # --- Privacy fold-in (v7) — app permissions ---
+        # All use the per-user ConsentStore value the Settings privacy page
+        # itself writes: Value = 'Deny' (REG_SZ). HKCU, so it covers the
+        # current user only — same as flipping the toggle in Settings.
+        'app-camera-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam' 'Value' 'Deny' 'String'
+            Write-Log 'app access to camera disabled'
+        }
+        'app-mic-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone' 'Value' 'Deny' 'String'
+            Write-Log 'app access to microphone disabled'
+        }
+        'app-contacts-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\contacts' 'Value' 'Deny' 'String'
+            Write-Log 'app access to contacts disabled'
+        }
+        'app-calendar-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appointments' 'Value' 'Deny' 'String'
+            Write-Log 'app access to calendar disabled'
+        }
+        'app-phonecalls-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCall' 'Value' 'Deny' 'String'
+            Write-Log 'app access to phone calls disabled'
+        }
+        'app-callhistory-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCallHistory' 'Value' 'Deny' 'String'
+            Write-Log 'app access to call history disabled'
+        }
+        'app-email-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\email' 'Value' 'Deny' 'String'
+            Write-Log 'app access to email disabled'
+        }
+        'app-tasks-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userDataTasks' 'Value' 'Deny' 'String'
+            Write-Log 'app access to tasks disabled'
+        }
+        'app-messages-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\chat' 'Value' 'Deny' 'String'
+            Write-Log 'app access to messages disabled'
+        }
+        'app-notif-access-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener' 'Value' 'Deny' 'String'
+            Write-Log 'app access to notifications disabled (apps can no longer read your notifications)'
+        }
+        'app-accountinfo-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userAccountInformation' 'Value' 'Deny' 'String'
+            Write-Log 'app access to account info disabled'
+        }
+        'app-diagnostics-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appDiagnostics' 'Value' 'Deny' 'String'
+            Write-Log 'app access to diagnostics info disabled'
+        }
+        'app-documents-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\documentsLibrary' 'Value' 'Deny' 'String'
+            Write-Log 'app access to documents disabled'
+        }
+        'app-images-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\picturesLibrary' 'Value' 'Deny' 'String'
+            Write-Log 'app access to pictures disabled'
+        }
+        'app-videos-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\videosLibrary' 'Value' 'Deny' 'String'
+            Write-Log 'app access to videos disabled'
+        }
+        'app-motion-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\activity' 'Value' 'Deny' 'String'
+            Write-Log 'app access to motion data disabled'
+        }
+        'app-radios-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\radios' 'Value' 'Deny' 'String'
+            Write-Log 'app access to radios (Wi-Fi/Bluetooth) disabled'
+        }
+        # --- Privacy fold-in (v7) — Windows lock screen, search, tips ---
+        'spotlight-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'RotatingLockScreenEnabled' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'RotatingLockScreenOverlayEnabled' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableWindowsSpotlightFeatures' 1
+            Write-Log 'Windows Spotlight & lock screen fun facts disabled'
+        }
+        'lockscreen-notif-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' 'DisableLockScreenAppNotifications' 1
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications\Settings' 'LockScreenToastEnabled' 0
+            Write-Log 'notifications on lock screen disabled'
+        }
+        'cloud-search-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search' 'AllowCloudSearch' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\SearchSettings' 'IsMSACloudSearchEnabled' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\SearchSettings' 'IsAADCloudSearchEnabled' 0
+            Write-Log 'cloud content search disabled (Microsoft + work/school accounts)'
+        }
+        'search-history-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Search' 'HistoryViewEnabled' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Search' 'DeviceHistoryEnabled' 0
+            Write-Log 'device search history disabled'
+        }
+        'meetnow-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer' 'HideSCAMeetNow' 1
+            Write-Log 'Meet Now icon disabled (Windows 10)'
+        }
+        'people-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced\People' 'PeopleBand' 0
+            Write-Log 'People icon in taskbar disabled (Windows 10)'
+        }
+        'tips-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'SubscribedContent-338389Enabled' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'SoftLandingEnabled' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'SubscribedContent-338393Enabled' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'SubscribedContent-353698Enabled' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'Start_IrisRecommendations' 0
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\UserProfileEngagement' 'ScoobeSystemSettingEnabled' 0
+            Write-Log 'tips, tricks & suggestions disabled (Start, Settings, setup offers, timeline)'
+        }
+        'toast-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\PushNotifications' 'ToastEnabled' 0
+            Write-Log 'app notifications (banners) disabled'
+        }
+        'text-suggest-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\TabletTip\1.7' 'EnableTextPrediction' 0
+            Write-Log 'text suggestions on software keyboard disabled'
+        }
+        'lang-list-off' {
+            Set-RegValue 'HKCU:\Control Panel\International\User Profile' 'HttpAcceptLanguageOptOut' 1
+            Write-Log 'websites can no longer access your language list'
+        }
+        'wmp-diag-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\MediaPlayer\Preferences' 'UsageTracking' 0
+            Write-Log 'Windows Media Player diagnostics disabled (legacy Player only)'
+        }
+        'trackprogs-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'Start_TrackProgs' 0
+            Write-Log 'Windows no longer tracks app launches (Start & search history)'
+        }
+        'delivery-opt-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' 'DODownloadMode' 0
+            Write-Log 'Delivery Optimization disabled (updates come from Microsoft only, no P2P sharing)'
+        }
+        'voice-lock-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Speech_OneCore\Preferences' 'VoiceActivationEnableAboveLockscreen' 0
+            Write-Log 'voice activation above lock screen disabled'
+        }
+        'store-search-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer' 'DisableSearchBoxSuggestions' 1
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\SearchSettings' 'IsWebSuggestionsEnabled' 0
+            Write-Log 'Store & web suggestions in Start search disabled (also hides recent entries in File Explorer search box)'
+        }
+        # --- Privacy fold-in (v7) — sync ---
+        # SettingSync policies: value 2 = do not sync (off by default, the
+        # user can still turn it back on in Settings). Value 1 would hard
+        # disable it; 2 is the documented "do not sync" value.
+        'sync-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\SettingSync' 'DisableSettingSync' 2
+            Write-Log 'sync of all settings disabled'
+        }
+        'sync-design-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\SettingSync' 'DisablePersonalizationSettingSync' 2
+            Write-Log 'sync of design (theme) settings disabled'
+        }
+        'sync-browser-off' {
+            Set-RegValue 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\SettingSync\Groups\BrowserSettings' 'Enabled' 0
+            Write-Log 'sync of browser settings disabled'
+        }
+        'sync-credentials-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\SettingSync' 'DisableCredentialsSettingSync' 2
+            Write-Log 'sync of credentials (passwords) disabled'
+        }
+        'sync-language-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\SettingSync' 'DisableLanguageSettingSync' 2
+            Write-Log 'sync of language settings disabled'
+        }
+        # --- Privacy fold-in (v7) — Edge (all HKLM Edge policies) ---
+        'edge-tracking-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'TrackingPrevention' 3
+            Write-Log 'Edge tracking prevention set to Strict (may break parts of some sites)'
+        }
+        'edge-prediction-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'NetworkPredictionOptions' 2
+            Write-Log 'Edge page prediction (preload) disabled'
+        }
+        'edge-search-suggest-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'SearchSuggestEnabled' 0
+            Write-Log 'Edge search & website suggestions disabled'
+        }
+        'edge-autofill-address-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'AutofillAddressEnabled' 0
+            Write-Log 'Edge address autofill (form suggestions) disabled'
+        }
+        'edge-autofill-cc-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'AutofillCreditCardEnabled' 0
+            Write-Log 'Edge credit-card autofill disabled'
+        }
+        'edge-shopping-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'EdgeShoppingAssistantEnabled' 0
+            Write-Log 'Edge shopping assistant disabled'
+        }
+        'edge-bar-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'StandaloneHubsSidebarEnabled' 0
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'WebWidgetAllowed' 0
+            Write-Log 'Edge bar disabled'
+        }
+        'edge-sidebar-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'HubsSidebarEnabled' 0
+            Write-Log 'Edge Sidebar disabled'
+        }
+        'edge-feedback-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'UserFeedbackAllowed' 0
+            Write-Log 'Edge user feedback in toolbar disabled'
+        }
+        'edge-firstrun-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'HideFirstRunExperience' 1
+            Write-Log 'Edge first-run experience & splash screen hidden'
+        }
+        'edge-spotlight-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'SpotlightExperiencesAndRecommendationsEnabled' 0
+            Write-Log 'Edge spotlight experiences & recommendations disabled'
+        }
+        'edge-ntp-content-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'NewTabPageContentEnabled' 0
+            Write-Log 'Edge new tab page content disabled'
+        }
+        'edge-ntp-bingchat-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'NewTabPageBingChatEnabled' 0
+            Write-Log 'Edge Bing Chat on new tab page disabled'
+        }
+        'edge-ai-themes-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'AIGenThemesEnabled' 0
+            Write-Log 'Edge AI-generated themes disabled'
+        }
+        'edge-ai-apis-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'BuiltInAIAPIsEnabled' 0
+            Write-Log 'Edge built-in AI APIs for websites disabled'
+        }
+        'edge-compose-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'ComposeInlineEnabled' 0
+            Write-Log 'Edge inline Compose disabled'
+        }
+        'edge-copilot-context-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'CopilotPageContext' 0
+            Write-Log 'Edge Copilot access to page context disabled'
+        }
+        'edge-spellcheck-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'MicrosoftEditorProofingEnabled' 0
+            Write-Log 'Edge enhanced spell checking disabled (falls back to local spell check)'
+        }
+        'edge-signin-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'WebToBrowserSignInEnabled' 0
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'SeamlessWebToBrowserSignInEnabled' 0
+            Write-Log 'Edge automatic sign-in from web to browser disabled (manual sign-in still works)'
+        }
+        'edge-defaultbrowser-off' {
+            Set-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' 'DefaultBrowserSettingEnabled' 0
+            Write-Log 'Edge prompts to make it the default browser disabled'
+        }
         default { Write-Log "unknown tweak: $Id" 'WARN' }
     }
 }
@@ -1163,6 +1515,191 @@ function New-WinSlimRestorePoint {
 }
 
 
+# ---------------- Windows Update profiles (v7) ----------------
+$script:UpdatePolicyKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+$script:UpdateAuKey     = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
+
+function Remove-RegValue {
+    # Remove one registry value, backing up the original first so Undo can
+    # restore it. Removing (not zeroing) a policy value is what returns
+    # control to Windows: a present-but-0 policy can still show as managed.
+    param([string]$Path, [string]$Name)
+    Backup-RegValue -Path $Path -Name $Name
+    if (Test-Path $Path) {
+        Remove-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue
+    }
+    Write-Log "removed policy $Path\$Name"
+}
+
+function Set-ServiceManual {
+    # Restore a service to Manual startup (the documented default for
+    # wuauserv) and start it. Backs up the current state first, like
+    # Set-ServiceOff does, so Undo restores the previous startup type.
+    # NOTE: this sets Start=3 (demand start). The stock "Manual (Trigger
+    # Start)" also carries trigger info that Set-Service does not restore;
+    # functionally identical for update scans, but not byte-for-byte.
+    param([string]$Name)
+    $svc = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($null -eq $svc) { Write-Log "service $Name not present, skipped"; return }
+    Backup-ServiceState -Name $Name
+    Set-Service -Name $Name -StartupType Manual -ErrorAction SilentlyContinue
+    try { Start-Service -Name $Name -ErrorAction Stop } catch { }
+    Write-Log "service $Name restored to Manual startup"
+}
+
+# Update scheduled-task paths. Tasks are enumerated under these paths
+# instead of hardcoding task names: the exact task set varies by Windows
+# version, and several UpdateOrchestrator tasks are ACL-protected (owned
+# by SYSTEM) so Disable/Enable can fail per task.
+$script:UpdateTaskPaths = @(
+    '\Microsoft\Windows\WindowsUpdate\',
+    '\Microsoft\Windows\UpdateOrchestrator\'
+)
+
+function Set-UpdateTasks {
+    # Disable or re-enable every scheduled task found under the Windows
+    # Update task paths. Per-task try/catch: protected tasks (e.g. some
+    # UpdateOrchestrator tasks) refuse even as admin; those are logged as
+    # WARN and the rest still apply.
+    param([ValidateSet('Disable','Enable')][string]$Action, [switch]$DryRun)
+    $done = 0; $failed = 0
+    foreach ($path in $script:UpdateTaskPaths) {
+        $tasks = @(Get-ScheduledTask -TaskPath $path -ErrorAction SilentlyContinue)
+        foreach ($t in $tasks) {
+            if ($DryRun) {
+                Write-Log "[DRY RUN] would $Action.ToLower() scheduled task $($t.TaskPath)$($t.TaskName)"
+                $done++
+                continue
+            }
+            try {
+                if ($Action -eq 'Disable') {
+                    Disable-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName -ErrorAction Stop | Out-Null
+                } else {
+                    Enable-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName -ErrorAction Stop | Out-Null
+                }
+                $done++
+            } catch {
+                $failed++
+                Write-Log "could not $Action.ToLower() scheduled task $($t.TaskPath)$($t.TaskName): $($_.Exception.Message)" 'WARN'
+            }
+        }
+    }
+    if (-not $DryRun) { Write-Log "$Action`d $done update scheduled task(s) ($failed could not be changed — see warnings above)" }
+    return $done
+}
+
+function Clear-UpdateDownloadCache {
+    # Same behaviour as the existing 'clean-update-cache' tweak: delete the
+    # contents of C:\Windows\SoftwareDistribution\Download. The caller owns
+    # the wuauserv state (Disable stops it first and never restarts it).
+    # Deleted files cannot be undone.
+    param([switch]$DryRun)
+    $dl = 'C:\Windows\SoftwareDistribution\Download'
+    if (-not (Test-Path $dl)) { Write-Log 'update download cache folder not present, nothing to clear'; return 0 }
+    $items = @(Get-ChildItem -Path $dl -Force -ErrorAction SilentlyContinue)
+    if ($DryRun) {
+        Write-Log "[DRY RUN] would clear Windows Update download cache ($($items.Count) item(s) in $dl — deleted files cannot be undone)"
+        return $items.Count
+    }
+    $removed = 0
+    foreach ($it in $items) {
+        try { Remove-Item -Path $it.FullName -Recurse -Force -ErrorAction Stop; $removed++ } catch { }
+    }
+    Write-Log "Windows Update download cache cleared ($removed item(s) removed — deleted files cannot be undone)"
+    return $removed
+}
+
+function Apply-UpdateProfile {
+    param(
+        [ValidateSet('Recommended','Default','Disable')][string]$Profile,
+        [switch]$DryRun
+    )
+    $lbl = $window.FindName('LblUpdatesStatus')
+    if ($DryRun) { Write-Log "[DRY RUN] update profile: $Profile" }
+
+    switch ($Profile) {
+        'Recommended' {
+            if ($osName -like '*Home*') {
+                Write-Log 'note: this PC looks like a Windows Home edition — deferral policies are honoured on Pro / Enterprise / Education, and may be ignored here' 'WARN'
+            }
+            if ($DryRun) {
+                Write-Log '[DRY RUN] would set DeferFeatureUpdates=1, DeferFeatureUpdatesPeriodInDays=365 (feature updates deferred 365 days)'
+                Write-Log '[DRY RUN] would set DeferQualityUpdates=1, DeferQualityUpdatesPeriodInDays=4 (quality updates deferred 4 days)'
+                Write-Log '[DRY RUN] would set ExcludeWUDriversInQualityUpdate=1 (drivers excluded from quality updates)'
+                Write-Log '[DRY RUN] would set AUOptions=3 (download automatically, notify when ready to install)'
+                Write-Log '[DRY RUN] would remove NoAutoUpdate if present (it would override the notify setting)'
+                Write-Log '[DRY RUN] would restore the wuauserv service to Manual startup and re-enable update scheduled tasks'
+            } else {
+                Set-RegValue $script:UpdatePolicyKey 'DeferFeatureUpdates' 1
+                Set-RegValue $script:UpdatePolicyKey 'DeferFeatureUpdatesPeriodInDays' 365
+                Set-RegValue $script:UpdatePolicyKey 'DeferQualityUpdates' 1
+                Set-RegValue $script:UpdatePolicyKey 'DeferQualityUpdatesPeriodInDays' 4
+                Set-RegValue $script:UpdatePolicyKey 'ExcludeWUDriversInQualityUpdate' 1
+                Set-RegValue $script:UpdateAuKey 'AUOptions' 3
+                Remove-RegValue $script:UpdateAuKey 'NoAutoUpdate'
+                # NOTE (beyond the reference screenshots): without this,
+                # Recommended is a no-op on a PC that previously had
+                # Disable applied.
+                Set-ServiceManual 'wuauserv'
+                Set-UpdateTasks -Action 'Enable' | Out-Null
+                Write-Log 'update profile applied: Recommended (feature updates deferred 365 days, quality updates deferred 4 days, drivers excluded, notify when ready to install)'
+            }
+            if (-not $DryRun) { $lbl.Text = 'Recommended profile applied. Feature updates deferred 365 days, quality updates 4 days. Restart Windows for it to take full effect.' }
+        }
+        'Default' {
+            if ($DryRun) {
+                Write-Log '[DRY RUN] would remove the Windows Update policy values: DeferFeatureUpdates, DeferFeatureUpdatesPeriodInDays, DeferQualityUpdates, DeferQualityUpdatesPeriodInDays, ExcludeWUDriversInQualityUpdate'
+                Write-Log '[DRY RUN] would remove the Automatic Update policy values: NoAutoUpdate, AUOptions'
+                Write-Log '[DRY RUN] would restore the wuauserv service to Manual startup and re-enable update scheduled tasks'
+            } else {
+                Remove-RegValue $script:UpdatePolicyKey 'DeferFeatureUpdates'
+                Remove-RegValue $script:UpdatePolicyKey 'DeferFeatureUpdatesPeriodInDays'
+                Remove-RegValue $script:UpdatePolicyKey 'DeferQualityUpdates'
+                Remove-RegValue $script:UpdatePolicyKey 'DeferQualityUpdatesPeriodInDays'
+                Remove-RegValue $script:UpdatePolicyKey 'ExcludeWUDriversInQualityUpdate'
+                Remove-RegValue $script:UpdateAuKey 'NoAutoUpdate'
+                Remove-RegValue $script:UpdateAuKey 'AUOptions'
+                Set-ServiceManual 'wuauserv'
+                Set-UpdateTasks -Action 'Enable' | Out-Null
+                Write-Log 'update profile applied: Windows Default (WinSlim update policies removed, service and scheduled tasks restored)'
+            }
+            if (-not $DryRun) { $lbl.Text = 'Windows Default restored. WinSlim update policies removed — restart Windows for it to take full effect.' }
+        }
+        'Disable' {
+            Write-Log 'update profile: Disable Updates — security updates will NOT be installed while this profile is active' 'WARN'
+            if ($DryRun) {
+                Write-Log '[DRY RUN] would set NoAutoUpdate=1 (automatic updates disabled)'
+                Write-Log '[DRY RUN] would stop the wuauserv service and set its startup to Disabled'
+                Write-Log '[DRY RUN] would disable the update scheduled tasks'
+                Clear-UpdateDownloadCache -DryRun | Out-Null
+            } else {
+                Set-RegValue $script:UpdateAuKey 'NoAutoUpdate' 1
+                Set-ServiceOff 'wuauserv'
+                Set-UpdateTasks -Action 'Disable' | Out-Null
+                Clear-UpdateDownloadCache | Out-Null
+                Write-Log 'update profile applied: Disable Updates (automatic updates off, wuauserv disabled, update tasks disabled, download cache cleared)'
+            }
+            if (-not $DryRun) { $lbl.Text = 'Updates DISABLED. Security updates will not install while this profile is active — use Restore Defaults to undo it.' }
+        }
+    }
+}
+
+function Update-UpdatesStatus {
+    $lbl = $window.FindName('LblUpdatesStatus')
+    $svc = Get-Service -Name 'wuauserv' -ErrorAction SilentlyContinue
+    $noAuto = $null; $deferF = $null; $deferQ = $null
+    try { $noAuto = (Get-ItemProperty -Path $script:UpdateAuKey -Name 'NoAutoUpdate' -ErrorAction Stop).NoAutoUpdate } catch { }
+    try { $deferF = (Get-ItemProperty -Path $script:UpdatePolicyKey -Name 'DeferFeatureUpdatesPeriodInDays' -ErrorAction Stop).DeferFeatureUpdatesPeriodInDays } catch { }
+    try { $deferQ = (Get-ItemProperty -Path $script:UpdatePolicyKey -Name 'DeferQualityUpdatesPeriodInDays' -ErrorAction Stop).DeferQualityUpdatesPeriodInDays } catch { }
+    if ($noAuto -eq 1 -or ($null -ne $svc -and "$($svc.StartupType)" -eq 'Disabled')) {
+        $lbl.Text = 'Current: updates DISABLED (automatic updates off and/or the Windows Update service is disabled). Use Restore Defaults to undo.'
+    } elseif ($null -ne $deferF -or $null -ne $deferQ) {
+        $lbl.Text = "Current: Recommended-style deferral active (feature updates deferred $(if ($null -ne $deferF) { $deferF } else { '—' }) days, quality updates deferred $(if ($null -ne $deferQ) { $deferQ } else { '—' }) days)."
+    } else {
+        $lbl.Text = 'Current: Windows Default — no WinSlim update policies are set.'
+    }
+}
+
 # ---------------- GUI (WPF, dark theme) ----------------
 $osName = 'Windows'
 try { $osName = (Get-ComputerInfo -Property WindowsProductName -ErrorAction Stop).WindowsProductName } catch { }
@@ -1323,6 +1860,7 @@ $xaml = @'
         <Button x:Name="NavTweaks" Style="{StaticResource NavButton}" Content="Tweaks"/>
         <Button x:Name="NavInstall" Style="{StaticResource NavButton}" Content="Install"/>
         <Button x:Name="NavDiscord" Style="{StaticResource NavButton}" Content="Discord"/>
+        <Button x:Name="NavUpdates" Style="{StaticResource NavButton}" Content="Updates"/>
         <Button x:Name="NavPerformance" Style="{StaticResource NavButton}" Content="Performance"/>
         <Button x:Name="NavGameBoost" Style="{StaticResource NavButton}" Content="Game Boost"/>
         <Button x:Name="NavExtreme" Style="{StaticResource NavButton}" Content="Extreme Debloat"/>
@@ -1478,6 +2016,93 @@ $xaml = @'
             <Button x:Name="BtnDiscordRefresh" Style="{StaticResource GhostButton}" Content="Refresh RAM Reading"/>
           </StackPanel>
           <TextBlock Text="Also flip these inside Discord itself (they are account settings, not a file WinSlim can edit): Game Overlay off (Settings → Game Overlay), GIF autoplay off + animated emoji off + Reduced Motion on (Settings → Accessibility), unnecessary notifications off (Settings → Notifications), activity sharing off (Settings → Activity Privacy), Developer Mode off if unused (Settings → Advanced). Hardware Acceleration: try it OFF, then ON, and keep whichever uses less RAM in Task Manager." FontSize="12" Foreground="#9A9AB0" Margin="0,12,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- Updates -->
+      <Grid x:Name="PanelUpdates" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+          <TextBlock Text="Windows Update Profiles" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+          <TextBlock Text="Choose how Windows receives updates. Each profile replaces the Windows Update settings managed by WinSlim." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Grid Grid.Row="1">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <!-- Recommended -->
+          <Border Grid.Column="0" Background="#232336" CornerRadius="10" BorderBrush="#22C55E" BorderThickness="1" Padding="16" Margin="0,0,6,0">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <StackPanel Grid.Row="0">
+                <TextBlock Text="Recommended" FontSize="16" FontWeight="SemiBold" Foreground="White"/>
+                <TextBlock Text="Balanced security and stability" FontSize="12" Foreground="#C9C9DA" Margin="0,4,0,10"/>
+                <TextBlock Text="–  Defers feature updates for 365 days" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <TextBlock Text="–  Defers quality updates for 4 days" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <TextBlock Text="–  Excludes drivers from quality updates" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <TextBlock Text="–  Notifies when downloaded updates are ready to install" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <TextBlock Text="Available on Windows Pro, Enterprise, and Education editions." FontSize="12" Foreground="#9A9AB0" FontStyle="Italic" TextWrapping="Wrap"/>
+              </StackPanel>
+              <Button x:Name="BtnUpdatesRecommended" Grid.Row="2" Style="{StaticResource AccentButton}" Content="Apply Recommended" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+            </Grid>
+          </Border>
+          <!-- Windows Default -->
+          <Border Grid.Column="1" Background="#232336" CornerRadius="10" Padding="16" Margin="6,0,6,0">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <StackPanel Grid.Row="0">
+                <TextBlock Text="Windows Default" FontSize="16" FontWeight="SemiBold" Foreground="White"/>
+                <TextBlock Text="Return control to Windows" FontSize="12" Foreground="#C9C9DA" Margin="0,4,0,10"/>
+                <TextBlock Text="–  Removes Windows Update policies applied by WinSlim" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <TextBlock Text="–  Restores update service startup settings" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <TextBlock Text="–  Re-enables update scheduled tasks" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <TextBlock Text="Use this to undo the Recommended or Disable profile." FontSize="12" Foreground="#9A9AB0" FontStyle="Italic" TextWrapping="Wrap"/>
+              </StackPanel>
+              <Button x:Name="BtnUpdatesDefault" Grid.Row="2" Style="{StaticResource GhostButton}" Content="Restore Defaults" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+            </Grid>
+          </Border>
+          <!-- Disable Updates -->
+          <Border Grid.Column="2" Background="#232336" CornerRadius="10" Padding="16" Margin="6,0,0,0">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <StackPanel Grid.Row="0">
+                <TextBlock Text="Disable Updates" FontSize="16" FontWeight="SemiBold" Foreground="#EF4444"/>
+                <TextBlock Text="Advanced use only" FontSize="12" FontWeight="SemiBold" Foreground="#EF4444" Margin="0,4,0,10"/>
+                <TextBlock Text="–  Disables automatic update policy" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <TextBlock Text="–  Stops update services and scheduled tasks" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <TextBlock Text="–  Clears downloaded update files" FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <TextBlock Text="Security updates will not be installed while this profile is active." FontSize="12" Foreground="#EF4444" FontStyle="Italic" TextWrapping="Wrap"/>
+              </StackPanel>
+              <Button x:Name="BtnUpdatesDisable" Grid.Row="2" Style="{StaticResource DangerButton}" Content="Disable Updates" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+            </Grid>
+          </Border>
+        </Grid>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="BtnUpdatesPreview" Style="{StaticResource GhostButton}" Content="Preview"/>
+          </StackPanel>
+          <Border Background="#232336" CornerRadius="10" Padding="14" Margin="0,12,0,0">
+            <TextBlock Text="Changes apply system-wide. Restart Windows after switching profiles. Use Restore Defaults to undo WinSlim update policies." FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" HorizontalAlignment="Center"/>
+          </Border>
+          <TextBlock x:Name="LblUpdatesStatus" Text="Current: —" FontSize="12" Foreground="#C9C9DA" Margin="0,12,0,0" TextWrapping="Wrap"/>
         </StackPanel>
       </Grid>
 
@@ -1660,6 +2285,16 @@ function New-ToggleRow {
     return @{ Card = $card; Toggle = $toggle }
 }
 
+function New-InstallSectionHeader {
+    param([string]$Title)
+    $header = New-Object System.Windows.Controls.TextBlock
+    $header.Text = $Title
+    $header.Foreground = Convert-Brush '#A78BFA'
+    $header.FontSize = 13
+    $header.FontWeight = 'SemiBold'
+    $header.Margin = New-Object System.Windows.Thickness(2, 10, 0, 6)
+    return $header
+}
 $script:DebloatToggles = @()
 $script:TweakToggles = @()
 $script:InstallToggles = @()
@@ -1692,7 +2327,12 @@ foreach ($t in $script:Tweaks) {
     [void]$listTweaks.Children.Add($row.Card)
 }
 $listInstall = $window.FindName('ListInstall')
+$currentCategory = $null
 foreach ($a in $script:InstallApps) {
+    if ($a.Category -ne $currentCategory) {
+        $currentCategory = $a.Category
+        [void]$listInstall.Children.Add((New-InstallSectionHeader -Title $currentCategory))
+    }
     $row = New-ToggleRow -Title $a.Name -Detail $a.WingetId -Checked $a.Checked
     $row.Toggle.Add_Checked({ Update-HomeCounts })
     $row.Toggle.Add_Unchecked({ Update-HomeCounts })
@@ -2125,6 +2765,7 @@ $panels = @{
     Tweaks  = $window.FindName('PanelTweaks')
     Install = $window.FindName('PanelInstall')
     Discord = $window.FindName('PanelDiscord')
+    Updates = $window.FindName('PanelUpdates')
     Performance = $window.FindName('PanelPerformance')
     GameBoost = $window.FindName('PanelGameBoost')
     Extreme = $window.FindName('PanelExtreme')
@@ -2136,6 +2777,7 @@ $navButtons = @{
     Tweaks  = $window.FindName('NavTweaks')
     Install = $window.FindName('NavInstall')
     Discord = $window.FindName('NavDiscord')
+    Updates = $window.FindName('NavUpdates')
     Performance = $window.FindName('NavPerformance')
     GameBoost = $window.FindName('NavGameBoost')
     Extreme = $window.FindName('NavExtreme')
@@ -2155,6 +2797,7 @@ function Show-Panel {
         $navButtons[$key].Foreground = if ($key -eq $Name) { Convert-Brush '#FFFFFF' } else { Convert-Brush '#C9C9DA' }
     }
     if ($Name -eq 'Discord') { Update-DiscordStats }
+    if ($Name -eq 'Updates') { Update-UpdatesStatus }
 }
 
 $statusLabel = $window.FindName('LblStatus')
@@ -2168,6 +2811,10 @@ if (-not $script:IsAdmin) {
     $window.FindName('BtnInstallRun').IsEnabled = $false
     $window.FindName('BtnRestore').IsEnabled = $false
     $window.FindName('BtnHomeRestore').IsEnabled = $false
+    $window.FindName('BtnUpdatesRecommended').IsEnabled = $false
+    $window.FindName('BtnUpdatesDefault').IsEnabled = $false
+    $window.FindName('BtnUpdatesDisable').IsEnabled = $false
+    $window.FindName('BtnUpdatesPreview').IsEnabled = $false
 }
 
 function Invoke-RestorePoint {
@@ -2461,9 +3108,47 @@ $window.FindName('BtnDiscordRestart').Add_Click({
 })
 $window.FindName('BtnDiscordRefresh').Add_Click({ Update-DiscordStats })
 
+$window.FindName('NavUpdates').Add_Click({ Show-Panel 'Updates' })
+$window.FindName('BtnUpdatesPreview').Add_Click({
+    Show-Panel 'Log'
+    Apply-UpdateProfile -Profile 'Recommended' -DryRun
+    Apply-UpdateProfile -Profile 'Default' -DryRun
+    Apply-UpdateProfile -Profile 'Disable' -DryRun
+    Write-Log 'preview done — nothing was changed'
+    $statusLabel.Text = 'Preview done — see the Log tab.'
+})
+$window.FindName('BtnUpdatesRecommended').Add_Click({
+    Show-Panel 'Log'
+    try { Apply-UpdateProfile -Profile 'Recommended' } catch { Write-Log "failed to apply Recommended update profile - $($_.Exception.Message)" 'WARN' }
+    $backupFile = Save-WinSlimBackup
+    Update-UndoButton
+    Update-UpdatesStatus
+    if ($backupFile) { $statusLabel.Text = 'Recommended profile applied. Backup saved; Undo on Home reverts the settings. Restart Windows for it to take full effect.' }
+    else { $statusLabel.Text = 'Recommended profile applied. Restart Windows for it to take full effect.' }
+})
+$window.FindName('BtnUpdatesDefault').Add_Click({
+    Show-Panel 'Log'
+    try { Apply-UpdateProfile -Profile 'Default' } catch { Write-Log "failed to restore Windows Default update profile - $($_.Exception.Message)" 'WARN' }
+    $backupFile = Save-WinSlimBackup
+    Update-UndoButton
+    Update-UpdatesStatus
+    if ($backupFile) { $statusLabel.Text = 'Windows Default restored. Backup saved; Undo on Home reverts the settings. Restart Windows for it to take full effect.' }
+    else { $statusLabel.Text = 'Windows Default restored. Restart Windows for it to take full effect.' }
+})
+$window.FindName('BtnUpdatesDisable').Add_Click({
+    Show-Panel 'Log'
+    try { Apply-UpdateProfile -Profile 'Disable' } catch { Write-Log "failed to apply Disable Updates profile - $($_.Exception.Message)" 'WARN' }
+    $backupFile = Save-WinSlimBackup
+    Update-UndoButton
+    Update-UpdatesStatus
+    if ($backupFile) { $statusLabel.Text = 'Updates DISABLED. Backup saved; Undo on Home reverts the settings (deleted download files cannot be restored). Use Restore Defaults to re-enable updates.' }
+    else { $statusLabel.Text = 'Updates DISABLED. Use Restore Defaults to re-enable updates.' }
+})
+
 Show-Panel 'Home'
 Update-HomeCounts
 Update-UndoButton
 Update-DiscordStats
+Update-UpdatesStatus
 [void]$window.ShowDialog()
 Write-Log 'WinSlim closed'
