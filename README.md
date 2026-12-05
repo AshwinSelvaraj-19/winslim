@@ -1,6 +1,7 @@
 # WinSlim — Windows 10 / 11 Debloat & Tweaks Tool
 
-A single-file PowerShell tool with a simple window and checkboxes.
+A single-file PowerShell tool with a dark, modern window: a sidebar
+(Home, Debloat, Tweaks, Install, Log) and toggle switches for everything.
 Pick what you want, click Run, and it does it — with a log of everything.
 
 ## What it does
@@ -40,7 +41,7 @@ irm https://raw.githubusercontent.com/xi3ju/winslim/main/WinSlim.ps1 | iex
 - Logic smoke-tested: 29 debloat apps / 25 tweaks / 12 install apps load correctly; dry-run paths for remove / tweak / install all log correctly; missing Appx commands are handled gracefully instead of crashing; every tweak Id has a matching handler (dispatch test).
 - Two real bugs found and fixed during testing: (1) `$keys.Count` throws under StrictMode when no service key matches — now `@($keys).Count`; (2) `Set-ItemProperty` cannot write a DWORD above 0x7FFFFFFF, so NetworkThrottlingIndex (0xFFFFFFFF) goes through the .NET registry API.
 - One failure in one tweak no longer stops the rest — each item is wrapped so a failure is logged and the run continues.
-- **Not yet tested on real Windows** — the window itself (WinForms) needs one run on a Windows 10/11 PC to confirm it opens and the buttons work. Run Preview first.
+- **Not yet tested on real Windows** — the new dark window (WPF) needs one run on a Windows 10/11 PC to confirm it renders and the toggles work. Run Preview first. (v1's plain window did run on Pooja's PC on 2026-12-05 and worked — the new look is the only untested part.)
 
 ## The FPS pack (Downloads.rar, 2026-12-05)
 

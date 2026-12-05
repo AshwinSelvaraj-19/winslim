@@ -32,8 +32,9 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName PresentationCore
+Add-Type -AssemblyName WindowsBase
 
 # ---------------- safety: must be admin ----------------
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal] `
@@ -52,6 +53,7 @@ function Write-Log {
     Add-Content -Path $script:LogFile -Value $line
     if ($null -ne $script:LogBox) {
         $script:LogBox.AppendText("$line`r`n")
+        $script:LogBox.ScrollToEnd()
     }
 }
 
@@ -398,240 +400,557 @@ function New-WinSlimRestorePoint {
     }
 }
 
-# ---------------- GUI ----------------
+
+# ---------------- GUI (WPF, dark theme) ----------------
 $osName = 'Windows'
 try { $osName = (Get-ComputerInfo -Property WindowsProductName -ErrorAction Stop).WindowsProductName } catch { }
 
-$form = New-Object System.Windows.Forms.Form
-$form.Text = 'WinSlim — Windows Debloat & Tweaks'
-$form.Size = New-Object System.Drawing.Size(720, 560)
-$form.StartPosition = 'CenterScreen'
-$form.FormBorderStyle = 'FixedDialog'
-$form.MaximizeBox = $false
+$xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WinSlim — Windows Debloat &amp; Tweaks"
+        Width="880" Height="620"
+        WindowStartupLocation="CenterScreen"
+        Background="#16161F" Foreground="#EDEDF2"
+        FontFamily="Segoe UI">
+  <Window.Resources>
+    <!-- Toggle switch -->
+    <Style x:Key="SwitchToggle" TargetType="ToggleButton">
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Track" Width="46" Height="24" CornerRadius="12" Background="#3A3A4D">
+              <Ellipse x:Name="Thumb" Width="18" Height="18" Fill="#EDEDF2" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="#8B5CF6"/>
+                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Sidebar nav button -->
+    <Style x:Key="NavButton" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#C9C9DA"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Padding" Value="16,10,10,10"/>
+      <Setter Property="Margin" Value="0,2,0,2"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="#2A2A3D"/>
+          <Setter Property="Foreground" Value="White"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <!-- Primary action button -->
+    <Style x:Key="AccentButton" TargetType="Button">
+      <Setter Property="Background" Value="#8B5CF6"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="16,9,16,9"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="#7C3AED"/>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Background" Value="#3A3A4D"/>
+          <Setter Property="Foreground" Value="#9A9AB0"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <!-- Danger action button -->
+    <Style x:Key="DangerButton" TargetType="Button">
+      <Setter Property="Background" Value="#EF4444"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="16,9,16,9"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="#DC2626"/>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Background" Value="#3A3A4D"/>
+          <Setter Property="Foreground" Value="#9A9AB0"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <!-- Ghost button -->
+    <Style x:Key="GhostButton" TargetType="Button">
+      <Setter Property="Background" Value="#232336"/>
+      <Setter Property="Foreground" Value="#C9C9DA"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="14,9,14,9"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="#2A2A3D"/>
+          <Setter Property="Foreground" Value="White"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </Window.Resources>
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="200"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+    <!-- Sidebar -->
+    <Border Grid.Column="0" Background="#1E1E2E" Padding="14">
+      <StackPanel>
+        <TextBlock Text="WinSlim" FontSize="24" FontWeight="Bold" Foreground="White" Margin="4,6,0,0"/>
+        <TextBlock x:Name="LblOs" Text="Windows" FontSize="12" Foreground="#9A9AB0" Margin="4,2,0,20"/>
+        <Button x:Name="NavHome" Style="{StaticResource NavButton}" Content="Home"/>
+        <Button x:Name="NavDebloat" Style="{StaticResource NavButton}" Content="Debloat"/>
+        <Button x:Name="NavTweaks" Style="{StaticResource NavButton}" Content="Tweaks"/>
+        <Button x:Name="NavInstall" Style="{StaticResource NavButton}" Content="Install"/>
+        <Button x:Name="NavLog" Style="{StaticResource NavButton}" Content="Log"/>
+        <Button x:Name="BtnRestore" Style="{StaticResource GhostButton}" Content="Create Restore Point" Margin="0,24,0,0" HorizontalAlignment="Stretch"/>
+        <TextBlock x:Name="LblAdmin" Text="Running as Administrator" FontSize="11" Foreground="#22C55E" Margin="4,14,0,0" TextWrapping="Wrap"/>
+      </StackPanel>
+    </Border>
 
-$topPanel = New-Object System.Windows.Forms.Panel
-$topPanel.Dock = 'Top'
-$topPanel.Height = 58
+    <!-- Content -->
+    <Grid Grid.Column="1" Margin="20,16,20,12">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
 
-$lblTitle = New-Object System.Windows.Forms.Label
-$lblTitle.Text = "WinSlim  —  $osName"
-$lblTitle.Font = New-Object System.Drawing.Font('Segoe UI', 13, [System.Drawing.FontStyle]::Bold)
-$lblTitle.Location = New-Object System.Drawing.Point(12, 8)
-$lblTitle.AutoSize = $true
-$topPanel.Controls.Add($lblTitle)
+      <!-- Home -->
+      <StackPanel x:Name="PanelHome" Grid.Row="0">
+        <TextBlock Text="Your system, streamlined." FontSize="26" FontWeight="Bold" Foreground="White"/>
+        <TextBlock Text="Remove bloatware, apply performance tweaks, and install your apps — all in one place." FontSize="13" Foreground="#9A9AB0" Margin="0,8,0,24" TextWrapping="Wrap"/>
+        <Border Background="#232336" CornerRadius="10" Padding="18,14,18,14" Margin="0,0,0,12">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="Debloat" FontSize="12" Foreground="#9A9AB0"/>
+              <TextBlock x:Name="HomeDebloatCount" Text="23 apps selected for removal" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button x:Name="BtnHomeDebloat" Style="{StaticResource GhostButton}" Content="Open" Grid.Column="1" Margin="0,0,0,0"/>
+          </Grid>
+        </Border>
+        <Border Background="#232336" CornerRadius="10" Padding="18,14,18,14" Margin="0,0,0,12">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="Tweaks" FontSize="12" Foreground="#9A9AB0"/>
+              <TextBlock x:Name="HomeTweaksCount" Text="13 tweaks selected" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button x:Name="BtnHomeTweaks" Style="{StaticResource GhostButton}" Content="Open" Grid.Column="1" Margin="0,0,0,0"/>
+          </Grid>
+        </Border>
+        <Border Background="#232336" CornerRadius="10" Padding="18,14,18,14" Margin="0,0,0,20">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="Install" FontSize="12" Foreground="#9A9AB0"/>
+              <TextBlock x:Name="HomeInstallCount" Text="4 apps selected to install" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button x:Name="BtnHomeInstall" Style="{StaticResource GhostButton}" Content="Open" Grid.Column="1" Margin="0,0,0,0"/>
+          </Grid>
+        </Border>
+        <Button x:Name="BtnHomeRestore" Style="{StaticResource AccentButton}" Content="Create Restore Point" HorizontalAlignment="Left"/>
+        <TextBlock Text="Make a restore point before you change anything. You can undo everything from it." FontSize="12" Foreground="#9A9AB0" Margin="0,10,0,0" TextWrapping="Wrap"/>
+      </StackPanel>
 
-$lblAdmin = New-Object System.Windows.Forms.Label
-$lblAdmin.Location = New-Object System.Drawing.Point(12, 34)
-$lblAdmin.AutoSize = $true
-if ($script:IsAdmin) {
-    $lblAdmin.Text = 'Running as Administrator — ready.'
-    $lblAdmin.ForeColor = [System.Drawing.Color]::Green
-} else {
-    $lblAdmin.Text = 'NOT running as Administrator — close this and right-click > Run as Administrator.'
-    $lblAdmin.ForeColor = [System.Drawing.Color]::Red
-}
-$topPanel.Controls.Add($lblAdmin)
+      <!-- Debloat -->
+      <Grid x:Name="PanelDebloat" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Debloat — remove preinstalled apps" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="Xbox, Mail and Clipchamp are off by default. Removed apps can be reinstalled from the Store." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="ListDebloat" Margin="0,0,8,0"/>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+          <Button x:Name="BtnDebloatSafe" Style="{StaticResource GhostButton}" Content="Select Safe"/>
+          <Button x:Name="BtnDebloatAll" Style="{StaticResource GhostButton}" Content="Select All"/>
+          <Button x:Name="BtnDebloatNone" Style="{StaticResource GhostButton}" Content="Clear"/>
+          <Button x:Name="BtnDebloatPreview" Style="{StaticResource GhostButton}" Content="Preview"/>
+          <Button x:Name="BtnDebloatRun" Style="{StaticResource DangerButton}" Content="Remove Selected"/>
+        </StackPanel>
+      </Grid>
 
-$btnRestore = New-Object System.Windows.Forms.Button
-$btnRestore.Text = 'Create Restore Point'
-$btnRestore.Size = New-Object System.Drawing.Size(150, 30)
-$btnRestore.Location = New-Object System.Drawing.Point(552, 12)
-$btnRestore.Enabled = $script:IsAdmin
-$topPanel.Controls.Add($btnRestore)
+      <!-- Tweaks -->
+      <Grid x:Name="PanelTweaks" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Tweaks — performance and privacy" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="Flip a switch to turn a tweak on. Most changes need a restart to take effect." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="ListTweaks" Margin="0,0,8,0"/>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+          <Button x:Name="BtnTweaksAll" Style="{StaticResource GhostButton}" Content="Select All"/>
+          <Button x:Name="BtnTweaksNone" Style="{StaticResource GhostButton}" Content="Clear"/>
+          <Button x:Name="BtnTweaksPreview" Style="{StaticResource GhostButton}" Content="Preview"/>
+          <Button x:Name="BtnTweaksRun" Style="{StaticResource AccentButton}" Content="Apply Selected"/>
+        </StackPanel>
+      </Grid>
 
-$tabs = New-Object System.Windows.Forms.TabControl
-$tabs.Dock = 'Fill'
+      <!-- Install -->
+      <Grid x:Name="PanelInstall" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Install — your apps, with winget" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="Installs the apps you pick using winget. Needs the App Installer from the Store on Windows 10." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="ListInstall" Margin="0,0,8,0"/>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+          <Button x:Name="BtnInstallAll" Style="{StaticResource GhostButton}" Content="Select All"/>
+          <Button x:Name="BtnInstallNone" Style="{StaticResource GhostButton}" Content="Clear"/>
+          <Button x:Name="BtnInstallPreview" Style="{StaticResource GhostButton}" Content="Preview"/>
+          <Button x:Name="BtnInstallRun" Style="{StaticResource AccentButton}" Content="Install Selected"/>
+        </StackPanel>
+      </Grid>
 
-$statusLabel = New-Object System.Windows.Forms.Label
-$statusLabel.Dock = 'Bottom'
-$statusLabel.Height = 22
-$statusLabel.Text = 'Pick what you want, then click Run. Use Preview first if you are unsure.'
+      <!-- Log -->
+      <Grid x:Name="PanelLog" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Log — everything WinSlim did" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,12"/>
+        <TextBox x:Name="LogBox" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#232336" Foreground="#C9C9DA" BorderThickness="0" Padding="12" FontFamily="Consolas" FontSize="12"/>
+      </Grid>
 
-# Add edge-docked controls first, the Fill control last (WinForms rule).
-$form.Controls.Add($topPanel)
-$form.Controls.Add($statusLabel)
-$form.Controls.Add($tabs)
+      <!-- Status bar -->
+      <TextBlock x:Name="LblStatus" Grid.Row="1" Text="Pick what you want, then click Run. Use Preview first if you are unsure." FontSize="12" Foreground="#9A9AB0" Margin="0,12,0,0" TextWrapping="Wrap"/>
+    </Grid>
+  </Grid>
+</Window>
+'@
 
-function New-CheckListTab {
-    param([string]$Title)
-    $page = New-Object System.Windows.Forms.TabPage
-    $page.Text = $Title
-    $btnPanel = New-Object System.Windows.Forms.Panel
-    $btnPanel.Dock = 'Bottom'
-    $btnPanel.Height = 42
-    $list = New-Object System.Windows.Forms.CheckedListBox
-    $list.Dock = 'Fill'
-    $list.CheckOnClick = $true
-    # Edge-docked panel first, Fill list last (WinForms rule).
-    $page.Controls.Add($btnPanel)
-    $page.Controls.Add($list)
-    $tabs.TabPages.Add($page)
-    return @{ Page = $page; List = $list; Buttons = $btnPanel }
-}
-
-function Add-TabButton {
-    param($Panel, [string]$Text, [int]$X)
-    $b = New-Object System.Windows.Forms.Button
-    $b.Text = $Text
-    $b.Size = New-Object System.Drawing.Size(120, 30)
-    $b.Location = New-Object System.Drawing.Point($X, 6)
-    $Panel.Controls.Add($b)
-    return $b
-}
-
-# --- Debloat tab ---
-$debloatTab = New-CheckListTab 'Debloat'
-$debloatList = $debloatTab.List
-for ($i = 0; $i -lt $script:DebloatApps.Count; $i++) {
-    $app = $script:DebloatApps[$i]
-    [void]$debloatList.Items.Add("$($app.Name)  [$($app.Pattern)]", $app.Safe)
-}
-$btnDebloatSafe = Add-TabButton $debloatTab.Buttons 'Select Safe' 12
-$btnDebloatAll = Add-TabButton $debloatTab.Buttons 'Select All' 140
-$btnDebloatNone = Add-TabButton $debloatTab.Buttons 'Clear' 268
-$btnDebloatPreview = Add-TabButton $debloatTab.Buttons 'Preview' 396
-$btnDebloatRun = Add-TabButton $debloatTab.Buttons 'Remove Selected' 524
-$btnDebloatRun.BackColor = [System.Drawing.Color]::LightCoral
-$btnDebloatRun.Enabled = $script:IsAdmin
-
-# --- Tweaks tab ---
-$tweaksTab = New-CheckListTab 'Tweaks'
-$tweaksList = $tweaksTab.List
-for ($i = 0; $i -lt $script:Tweaks.Count; $i++) {
-    $t = $script:Tweaks[$i]
-    [void]$tweaksList.Items.Add($t.Name, $t.Checked)
-}
-$btnTweaksAll = Add-TabButton $tweaksTab.Buttons 'Select All' 12
-$btnTweaksNone = Add-TabButton $tweaksTab.Buttons 'Clear' 140
-$btnTweaksPreview = Add-TabButton $tweaksTab.Buttons 'Preview' 268
-$btnTweaksRun = Add-TabButton $tweaksTab.Buttons 'Apply Selected' 524
-$btnTweaksRun.BackColor = [System.Drawing.Color]::LightCoral
-$btnTweaksRun.Enabled = $script:IsAdmin
-
-# --- Install tab ---
-$installTab = New-CheckListTab 'Install'
-$installList = $installTab.List
-for ($i = 0; $i -lt $script:InstallApps.Count; $i++) {
-    $a = $script:InstallApps[$i]
-    [void]$installList.Items.Add("$($a.Name)  [$($a.WingetId)]", $a.Checked)
-}
-$btnInstallAll = Add-TabButton $installTab.Buttons 'Select All' 12
-$btnInstallNone = Add-TabButton $installTab.Buttons 'Clear' 140
-$btnInstallPreview = Add-TabButton $installTab.Buttons 'Preview' 268
-$btnInstallRun = Add-TabButton $installTab.Buttons 'Install Selected' 524
-$btnInstallRun.BackColor = [System.Drawing.Color]::LightGreen
-$btnInstallRun.Enabled = $script:IsAdmin
-
-# --- Log tab ---
-$logPage = New-Object System.Windows.Forms.TabPage
-$logPage.Text = 'Log'
-$logBox = New-Object System.Windows.Forms.TextBox
-$logBox.Multiline = $true
-$logBox.ReadOnly = $true
-$logBox.ScrollBars = 'Vertical'
-$logBox.Dock = 'Fill'
-$logBox.Font = New-Object System.Drawing.Font('Consolas', 9)
-$logPage.Controls.Add($logBox)
-$tabs.TabPages.Add($logPage)
-$script:LogBox = $logBox
+$window = [System.Windows.Markup.XamlReader]::Parse($xaml)
+$script:LogBox = $window.FindName('LogBox')
 
 Write-Log "WinSlim started on $osName (admin: $($script:IsAdmin))"
 Write-Log "log file: $($script:LogFile)"
 
-# ---------------- wiring ----------------
-function Set-CheckedAll {
-    param($List, [bool]$Value)
-    for ($i = 0; $i -lt $List.Items.Count; $i++) { $List.SetItemChecked($i, $Value) }
+# ---------------- code-behind ----------------
+function Convert-Brush {
+    param([string]$Hex)
+    ([System.Windows.Media.BrushConverter]::new()).ConvertFromString($Hex)
 }
 
-$btnRestore.Add_Click({
+function Pump-UI {
+    try { $window.Dispatcher.Invoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action] {}) } catch { }
+}
+
+function New-ToggleRow {
+    param([string]$Title, [string]$Detail, [bool]$Checked)
+    $card = New-Object System.Windows.Controls.Border
+    $card.Background = Convert-Brush '#232336'
+    $card.CornerRadius = New-Object System.Windows.CornerRadius(8)
+    $card.Padding = New-Object System.Windows.Thickness(14, 10, 14, 10)
+    $card.Margin = New-Object System.Windows.Thickness(0, 0, 0, 8)
+
+    $grid = New-Object System.Windows.Controls.Grid
+    $grid.ColumnDefinitions.Add((New-Object System.Windows.Controls.ColumnDefinition))
+    $col2 = New-Object System.Windows.Controls.ColumnDefinition
+    $col2.Width = [System.Windows.GridLength]::Auto
+    $grid.ColumnDefinitions.Add($col2)
+
+    $texts = New-Object System.Windows.Controls.StackPanel
+    [System.Windows.Controls.Grid]::SetColumn($texts, 0)
+    $name = New-Object System.Windows.Controls.TextBlock
+    $name.Text = $Title
+    $name.Foreground = Convert-Brush '#FFFFFF'
+    $name.FontSize = 14
+    $name.FontWeight = 'SemiBold'
+    [void]$texts.Children.Add($name)
+    if ($Detail) {
+        $sub = New-Object System.Windows.Controls.TextBlock
+        $sub.Text = $Detail
+        $sub.Foreground = Convert-Brush '#9A9AB0'
+        $sub.FontSize = 12
+        [void]$texts.Children.Add($sub)
+    }
+    [void]$grid.Children.Add($texts)
+
+    $toggle = New-Object System.Windows.Controls.Primitives.ToggleButton
+    $toggle.Style = $window.FindResource('SwitchToggle')
+    $toggle.IsChecked = $Checked
+    [System.Windows.Controls.Grid]::SetColumn($toggle, 1)
+    $toggle.VerticalAlignment = 'Center'
+    [void]$grid.Children.Add($toggle)
+
+    $card.Child = $grid
+    return @{ Card = $card; Toggle = $toggle }
+}
+
+$script:DebloatToggles = @()
+$script:TweakToggles = @()
+$script:InstallToggles = @()
+
+function Update-HomeCounts {
+    $d = @($script:DebloatToggles | Where-Object { $_.IsChecked }).Count
+    $t = @($script:TweakToggles | Where-Object { $_.IsChecked }).Count
+    $i = @($script:InstallToggles | Where-Object { $_.IsChecked }).Count
+    $window.FindName('HomeDebloatCount').Text = "$d apps selected for removal"
+    $window.FindName('HomeTweaksCount').Text = "$t tweaks selected"
+    $window.FindName('HomeInstallCount').Text = "$i apps selected to install"
+}
+
+# Build the toggle lists
+$listDebloat = $window.FindName('ListDebloat')
+foreach ($app in $script:DebloatApps) {
+    $row = New-ToggleRow -Title $app.Name -Detail $app.Pattern -Checked $app.Safe
+    $row.Toggle.Add_Checked({ Update-HomeCounts })
+    $row.Toggle.Add_Unchecked({ Update-HomeCounts })
+    $script:DebloatToggles += $row.Toggle
+    [void]$listDebloat.Children.Add($row.Card)
+}
+$listTweaks = $window.FindName('ListTweaks')
+foreach ($t in $script:Tweaks) {
+    $row = New-ToggleRow -Title $t.Name -Detail '' -Checked $t.Checked
+    $row.Toggle.Add_Checked({ Update-HomeCounts })
+    $row.Toggle.Add_Unchecked({ Update-HomeCounts })
+    $script:TweakToggles += $row.Toggle
+    [void]$listTweaks.Children.Add($row.Card)
+}
+$listInstall = $window.FindName('ListInstall')
+foreach ($a in $script:InstallApps) {
+    $row = New-ToggleRow -Title $a.Name -Detail $a.WingetId -Checked $a.Checked
+    $row.Toggle.Add_Checked({ Update-HomeCounts })
+    $row.Toggle.Add_Unchecked({ Update-HomeCounts })
+    $script:InstallToggles += $row.Toggle
+    [void]$listInstall.Children.Add($row.Card)
+}
+
+# Navigation
+$panels = @{
+    Home    = $window.FindName('PanelHome')
+    Debloat = $window.FindName('PanelDebloat')
+    Tweaks  = $window.FindName('PanelTweaks')
+    Install = $window.FindName('PanelInstall')
+    Log     = $window.FindName('PanelLog')
+}
+$navButtons = @{
+    Home    = $window.FindName('NavHome')
+    Debloat = $window.FindName('NavDebloat')
+    Tweaks  = $window.FindName('NavTweaks')
+    Install = $window.FindName('NavInstall')
+    Log     = $window.FindName('NavLog')
+}
+
+function Show-Panel {
+    param([string]$Name)
+    foreach ($key in $panels.Keys) {
+        $panels[$key].Visibility = if ($key -eq $Name) { 'Visible' } else { 'Collapsed' }
+        $navButtons[$key].Background = if ($key -eq $Name) { Convert-Brush '#2A2A3D' } else { Convert-Brush 'Transparent' }
+        $navButtons[$key].Foreground = if ($key -eq $Name) { Convert-Brush '#FFFFFF' } else { Convert-Brush '#C9C9DA' }
+    }
+}
+
+$statusLabel = $window.FindName('LblStatus')
+$adminLabel = $window.FindName('LblAdmin')
+$window.FindName('LblOs').Text = $osName
+if (-not $script:IsAdmin) {
+    $adminLabel.Text = 'NOT running as Administrator — close this and right-click > Run as Administrator.'
+    $adminLabel.Foreground = Convert-Brush '#EF4444'
+    $window.FindName('BtnDebloatRun').IsEnabled = $false
+    $window.FindName('BtnTweaksRun').IsEnabled = $false
+    $window.FindName('BtnInstallRun').IsEnabled = $false
+    $window.FindName('BtnRestore').IsEnabled = $false
+    $window.FindName('BtnHomeRestore').IsEnabled = $false
+}
+
+function Invoke-RestorePoint {
     $statusLabel.Text = 'Creating restore point...'
-    $form.Refresh()
+    Pump-UI
     if (New-WinSlimRestorePoint) { $statusLabel.Text = 'Restore point created.' }
     else { $statusLabel.Text = 'Restore point failed — see Log. System Restore may be off.' }
-})
+}
 
-$btnDebloatSafe.Add_Click({
-    for ($i = 0; $i -lt $debloatList.Items.Count; $i++) {
-        $debloatList.SetItemChecked($i, $script:DebloatApps[$i].Safe)
+function Set-TogglesChecked {
+    param($Toggles, [bool]$Value)
+    foreach ($tg in $Toggles) { $tg.IsChecked = $Value }
+    Update-HomeCounts
+}
+
+# ---------------- wiring ----------------
+$window.FindName('NavHome').Add_Click({ Show-Panel 'Home' })
+$window.FindName('NavDebloat').Add_Click({ Show-Panel 'Debloat' })
+$window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
+$window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
+$window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
+$window.FindName('BtnHomeDebloat').Add_Click({ Show-Panel 'Debloat' })
+$window.FindName('BtnHomeTweaks').Add_Click({ Show-Panel 'Tweaks' })
+$window.FindName('BtnHomeInstall').Add_Click({ Show-Panel 'Install' })
+$window.FindName('BtnRestore').Add_Click({ Invoke-RestorePoint })
+$window.FindName('BtnHomeRestore').Add_Click({ Invoke-RestorePoint })
+
+$window.FindName('BtnDebloatSafe').Add_Click({
+    for ($i = 0; $i -lt $script:DebloatToggles.Count; $i++) {
+        $script:DebloatToggles[$i].IsChecked = $script:DebloatApps[$i].Safe
     }
+    Update-HomeCounts
 })
-$btnDebloatAll.Add_Click({ Set-CheckedAll $debloatList $true })
-$btnDebloatNone.Add_Click({ Set-CheckedAll $debloatList $false })
-$btnDebloatPreview.Add_Click({
-    $tabs.SelectedTab = $logPage
-    foreach ($idx in $debloatList.CheckedIndices) {
-        $app = $script:DebloatApps[$idx]
-        Remove-BloatwareApp -Pattern $app.Pattern -DisplayName $app.Name -DryRun
+$window.FindName('BtnDebloatAll').Add_Click({ Set-TogglesChecked $script:DebloatToggles $true })
+$window.FindName('BtnDebloatNone').Add_Click({ Set-TogglesChecked $script:DebloatToggles $false })
+$window.FindName('BtnDebloatPreview').Add_Click({
+    Show-Panel 'Log'
+    for ($i = 0; $i -lt $script:DebloatToggles.Count; $i++) {
+        if ($script:DebloatToggles[$i].IsChecked) {
+            Remove-BloatwareApp -Pattern $script:DebloatApps[$i].Pattern -DisplayName $script:DebloatApps[$i].Name -DryRun
+        }
     }
     Write-Log 'preview done — nothing was removed'
     $statusLabel.Text = 'Preview done — see the Log tab.'
 })
-$btnDebloatRun.Add_Click({
-    $tabs.SelectedTab = $logPage
+$window.FindName('BtnDebloatRun').Add_Click({
+    Show-Panel 'Log'
     $n = 0
-    foreach ($idx in $debloatList.CheckedIndices) {
-        $app = $script:DebloatApps[$idx]
-        try { Remove-BloatwareApp -Pattern $app.Pattern -DisplayName $app.Name }
-        catch { Write-Log "failed to remove $($app.Name): $($_.Exception.Message)" 'WARN' }
-        $n++
-        $statusLabel.Text = "Removed $n app(s)..."
-        $form.Refresh()
+    for ($i = 0; $i -lt $script:DebloatToggles.Count; $i++) {
+        if ($script:DebloatToggles[$i].IsChecked) {
+            try { Remove-BloatwareApp -Pattern $script:DebloatApps[$i].Pattern -DisplayName $script:DebloatApps[$i].Name }
+            catch { Write-Log "failed to remove $($script:DebloatApps[$i].Name): $($_.Exception.Message)" 'WARN' }
+            $n++
+            $statusLabel.Text = "Removed $n app(s)..."
+            Pump-UI
+        }
     }
     Write-Log "debloat done ($n selected)"
     $statusLabel.Text = "Done — $n app(s) processed. See the Log tab."
 })
 
-$btnTweaksAll.Add_Click({ Set-CheckedAll $tweaksList $true })
-$btnTweaksNone.Add_Click({ Set-CheckedAll $tweaksList $false })
-$btnTweaksPreview.Add_Click({
-    $tabs.SelectedTab = $logPage
-    foreach ($idx in $tweaksList.CheckedIndices) {
-        Apply-Tweak -Id $script:Tweaks[$idx].Id -DryRun
+$window.FindName('BtnTweaksAll').Add_Click({ Set-TogglesChecked $script:TweakToggles $true })
+$window.FindName('BtnTweaksNone').Add_Click({ Set-TogglesChecked $script:TweakToggles $false })
+$window.FindName('BtnTweaksPreview').Add_Click({
+    Show-Panel 'Log'
+    for ($i = 0; $i -lt $script:TweakToggles.Count; $i++) {
+        if ($script:TweakToggles[$i].IsChecked) {
+            Apply-Tweak -Id $script:Tweaks[$i].Id -DryRun
+        }
     }
     Write-Log 'preview done — nothing was changed'
     $statusLabel.Text = 'Preview done — see the Log tab.'
 })
-$btnTweaksRun.Add_Click({
-    $tabs.SelectedTab = $logPage
+$window.FindName('BtnTweaksRun').Add_Click({
+    Show-Panel 'Log'
     $n = 0
-    foreach ($idx in $tweaksList.CheckedIndices) {
-        $tweakId = $script:Tweaks[$idx].Id
-        try { Apply-Tweak -Id $tweakId }
-        catch { Write-Log "failed to apply tweak $tweakId - $($_.Exception.Message)" 'WARN' }
-        $n++
-        $statusLabel.Text = "Applied $n tweak(s)..."
-        $form.Refresh()
+    for ($i = 0; $i -lt $script:TweakToggles.Count; $i++) {
+        if ($script:TweakToggles[$i].IsChecked) {
+            $tweakId = $script:Tweaks[$i].Id
+            try { Apply-Tweak -Id $tweakId }
+            catch { Write-Log "failed to apply tweak $tweakId - $($_.Exception.Message)" 'WARN' }
+            $n++
+            $statusLabel.Text = "Applied $n tweak(s)..."
+            Pump-UI
+        }
     }
     Write-Log "tweaks done ($n selected)"
     $statusLabel.Text = "Done — $n tweak(s) applied. Some changes need a restart."
 })
 
-$btnInstallAll.Add_Click({ Set-CheckedAll $installList $true })
-$btnInstallNone.Add_Click({ Set-CheckedAll $installList $false })
-$btnInstallPreview.Add_Click({
-    $tabs.SelectedTab = $logPage
-    foreach ($idx in $installList.CheckedIndices) {
-        $a = $script:InstallApps[$idx]
-        Install-WingetApp -WingetId $a.WingetId -DisplayName $a.Name -DryRun
+$window.FindName('BtnInstallAll').Add_Click({ Set-TogglesChecked $script:InstallToggles $true })
+$window.FindName('BtnInstallNone').Add_Click({ Set-TogglesChecked $script:InstallToggles $false })
+$window.FindName('BtnInstallPreview').Add_Click({
+    Show-Panel 'Log'
+    for ($i = 0; $i -lt $script:InstallToggles.Count; $i++) {
+        if ($script:InstallToggles[$i].IsChecked) {
+            Install-WingetApp -WingetId $script:InstallApps[$i].WingetId -DisplayName $script:InstallApps[$i].Name -DryRun
+        }
     }
     Write-Log 'preview done — nothing was installed'
     $statusLabel.Text = 'Preview done — see the Log tab.'
 })
-$btnInstallRun.Add_Click({
-    $tabs.SelectedTab = $logPage
+$window.FindName('BtnInstallRun').Add_Click({
+    Show-Panel 'Log'
     $n = 0
-    foreach ($idx in $installList.CheckedIndices) {
-        $a = $script:InstallApps[$idx]
-        try { Install-WingetApp -WingetId $a.WingetId -DisplayName $a.Name }
-        catch { Write-Log "failed to install $($a.Name): $($_.Exception.Message)" 'WARN' }
-        $n++
-        $statusLabel.Text = "Installed $n app(s)..."
-        $form.Refresh()
+    for ($i = 0; $i -lt $script:InstallToggles.Count; $i++) {
+        if ($script:InstallToggles[$i].IsChecked) {
+            $a = $script:InstallApps[$i]
+            try { Install-WingetApp -WingetId $a.WingetId -DisplayName $a.Name }
+            catch { Write-Log "failed to install $($a.Name): $($_.Exception.Message)" 'WARN' }
+            $n++
+            $statusLabel.Text = "Installed $n app(s)..."
+            Pump-UI
+        }
     }
     Write-Log "install done ($n selected)"
     $statusLabel.Text = "Done — $n app(s) processed. See the Log tab."
 })
 
-[void]$form.ShowDialog()
+Show-Panel 'Home'
+Update-HomeCounts
+[void]$window.ShowDialog()
 Write-Log 'WinSlim closed'
