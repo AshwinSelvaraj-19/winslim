@@ -5,6 +5,9 @@
     Copy/Move default value, OneDrive path, -AllUsers removal, exit-code
     checks, and clean-temp deleting its own log; plus cached Appx lookups
     and 3 new opt-in advanced tweaks.
+    v4 (2026-12-05) — Undo: every change is backed up first (original
+    registry values, service states, DNS, power plan, HPET) and can be
+    restored from Home → Undo Last Changes.
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -192,8 +195,181 @@ $script:InstallApps = @(
 )
 
 # ---------------- helpers ----------------
+# ---------------- undo backup ----------------
+# Before WinSlim changes anything, it records the original value here.
+# Undo restores from this backup. Backups live next to the log file.
+$script:BackupItems = @()    # registry: @{ Key; Path; Name; Existed; Type; Value }
+$script:BackupServices = @() # services: @{ Name; StartupType; Status }
+$script:BackupApps = @()     # removed apps: @{ DisplayName; Pattern }
+$script:BackupMisc = @()     # other: @{ Kind; ... } (power plan, DNS, HPET, ...)
+$script:LastBackupFile = $null
+
+function Backup-RegValue {
+    param([string]$Path, [string]$Name)
+    $key = "$Path|$Name"
+    if ($script:BackupItems | Where-Object { $_.Key -eq $key }) { return }
+    $entry = @{ Kind = 'Reg'; Key = $key; Path = $Path; Name = $Name; Existed = $false; Type = $null; Value = $null }
+    try {
+        if (Test-Path $Path) {
+            $prop = Get-ItemProperty -Path $Path -Name $Name -ErrorAction Stop
+            $entry.Existed = $true
+            $entry.Value = $prop.$Name
+            $entry.Type = "$((Get-Item -Path $Path).GetValueKind($Name))"
+        }
+    } catch {
+        Write-Log "could not read original value of $Path\$Name (undo for it will be skipped)" 'WARN'
+    }
+    $script:BackupItems += $entry
+}
+
+function Backup-RegDefaultValue {
+    # The (Default) value of a key: read it through the key itself, since
+    # Get-ItemProperty -Name '(Default)' is unreliable.
+    param([string]$Path)
+    $key = "$Path|(Default)"
+    if ($script:BackupItems | Where-Object { $_.Key -eq $key }) { return }
+    $entry = @{ Kind = 'Reg'; Key = $key; Path = $Path; Name = '(Default)'; Existed = $false; Type = 'String'; Value = $null }
+    try {
+        $rk = Get-Item -Path $Path -ErrorAction Stop
+        $v = $rk.GetValue('')
+        if ($null -ne $v) { $entry.Existed = $true; $entry.Value = "$v" }
+    } catch {
+        Write-Log "could not read original default value of $Path (undo for it will be skipped)" 'WARN'
+    }
+    $script:BackupItems += $entry
+}
+
+function Backup-ServiceState {
+    param([string]$Name)
+    if ($script:BackupServices | Where-Object { $_.Name -eq $Name }) { return }
+    $svc = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($null -eq $svc) { return }
+    $script:BackupServices += @{ Name = $Name; StartupType = "$($svc.StartupType)"; Status = "$($svc.Status)" }
+}
+
+function Backup-RemovedApp {
+    param([string]$DisplayName, [string]$Pattern)
+    if (-not ($script:BackupApps | Where-Object { $_.Pattern -eq $Pattern })) {
+        $script:BackupApps += @{ DisplayName = $DisplayName; Pattern = $Pattern }
+    }
+}
+
+function Add-MiscBackup {
+    param([hashtable]$Entry)
+    $dup = $script:BackupMisc | Where-Object {
+        $_.Kind -eq $Entry.Kind -and $_.AdapterIndex -eq $Entry.AdapterIndex
+    }
+    if (-not $dup) { $script:BackupMisc += $Entry }
+}
+
+function Save-WinSlimBackup {
+    $total = $script:BackupItems.Count + $script:BackupServices.Count + $script:BackupApps.Count + $script:BackupMisc.Count
+    if ($total -eq 0) { return $null }
+    $backup = @{
+        Version  = 1
+        Created  = (Get-Date).ToString('o')
+        Reg      = $script:BackupItems
+        Services = $script:BackupServices
+        Apps     = $script:BackupApps
+        Misc     = $script:BackupMisc
+    }
+    $file = Join-Path $script:LogDir ("backup-{0:yyyyMMdd-HHmmss}.json" -f (Get-Date))
+    $backup | ConvertTo-Json -Depth 5 | Set-Content -Path $file -Encoding UTF8
+    $script:LastBackupFile = $file
+    Write-Log "backup saved: $file ($total item(s) — use Undo to restore)"
+    return $file
+}
+
+function Get-LatestBackupFile {
+    Get-ChildItem -Path $script:LogDir -Filter 'backup-*.json' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1 |
+        ForEach-Object { $_.FullName }
+}
+
+function Undo-WinSlimBackup {
+    param([string]$File)
+    if (-not $File -or -not (Test-Path $File)) { $File = Get-LatestBackupFile }
+    if (-not $File) { Write-Log 'no backup found — nothing to undo'; return $false }
+    $backup = Get-Content -Path $File -Raw | ConvertFrom-Json
+    Write-Log "undoing changes from backup: $File"
+    $restored = 0; $skipped = 0
+    foreach ($r in $backup.Reg) {
+        try {
+            # '(Default)' is stored under that name but written with an empty name.
+            $propName = if ($r.Name -eq '(Default)') { '' } else { $r.Name }
+            if (-not $r.Existed) {
+                if (Test-Path $r.Path) { Remove-ItemProperty -Path $r.Path -Name $propName -ErrorAction SilentlyContinue }
+                Write-Log "removed $($r.Path)\$($r.Name) (it did not exist before)"
+            } else {
+                if (-not (Test-Path $r.Path)) { New-Item -Path $r.Path -Force | Out-Null }
+                $val = $r.Value
+                switch ($r.Type) {
+                    'DWord' { $val = [int]$val }
+                    'QWord' { $val = [long]$val }
+                    'Binary' { $val = [byte[]]$val }
+                    'MultiString' { $val = [string[]]$val }
+                    default { $val = [string]$val }
+                }
+                Set-ItemProperty -Path $r.Path -Name $propName -Value $val -Type $r.Type -Force
+                Write-Log "restored $($r.Path)\$($r.Name)"
+            }
+            $restored++
+        } catch {
+            Write-Log "could not restore $($r.Path)\$($r.Name): $($_.Exception.Message)" 'WARN'; $skipped++
+        }
+    }
+    foreach ($s in $backup.Services) {
+        try {
+            Set-Service -Name $s.Name -StartupType $s.StartupType -ErrorAction Stop
+            if ($s.Status -eq 'Running') { Start-Service -Name $s.Name -ErrorAction SilentlyContinue }
+            Write-Log "service $($s.Name) restored to $($s.StartupType)"
+            $restored++
+        } catch {
+            Write-Log "could not restore service $($s.Name): $($_.Exception.Message)" 'WARN'; $skipped++
+        }
+    }
+    foreach ($m in $backup.Misc) {
+        try {
+            switch ($m.Kind) {
+                'PowerPlan' {
+                    & powercfg /setactive $m.Scheme
+                    if (Assert-ExitCode 'restore power plan') { Write-Log "power plan restored to $($m.Scheme)" }
+                }
+                'Hpet' {
+                    if ($m.Value -eq 'absent') { & bcdedit /deletevalue useplatformclock }
+                    else { & bcdedit /set useplatformclock $m.Value }
+                    if (Assert-ExitCode 'restore HPET setting') { Write-Log 'HPET setting restored' }
+                }
+                'Dns' {
+                    if ($m.Servers -and $m.Servers.Count -gt 0) { Set-DnsClientServerAddress -InterfaceIndex $m.AdapterIndex -ServerAddresses $m.Servers }
+                    else { Set-DnsClientServerAddress -InterfaceIndex $m.AdapterIndex -ResetServerAddresses }
+                    Write-Log "DNS restored on adapter $($m.AdapterIndex)"
+                }
+                'MemCompression' {
+                    if ($m.Enabled) { Enable-MMAgent -MemoryCompression } else { Disable-MMAgent -MemoryCompression }
+                    Write-Log 'memory compression setting restored'
+                }
+                'Teredo' {
+                    & netsh interface teredo set state default
+                    if (Assert-ExitCode 'reset Teredo') { Write-Log 'Teredo reset to default' }
+                }
+            }
+            $restored++
+        } catch {
+            Write-Log "could not undo $($m.Kind): $($_.Exception.Message)" 'WARN'; $skipped++
+        }
+    }
+    if ($backup.Apps -and $backup.Apps.Count -gt 0) {
+        Write-Log 'removed apps are NOT restored automatically — reinstall these from the Microsoft Store:'
+        foreach ($a in $backup.Apps) { Write-Log "  - $($a.DisplayName) ($($a.Pattern))" }
+    }
+    Write-Log "undo done: $restored restored, $skipped skipped. Some changes need a restart."
+    return $true
+}
+
 function Set-RegValue {
     param([string]$Path, [string]$Name, [object]$Value, [string]$Type = 'DWord')
+    Backup-RegValue -Path $Path -Name $Name
     if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
     Set-ItemProperty -Path $Path -Name $Name -Value $Value -Type $Type -Force
 }
@@ -203,6 +379,7 @@ function Set-RegDefaultValue {
     # creates a literal value named '(Default)' instead of the default value,
     # so use the empty name, which is the real default value.
     param([string]$Path, [string]$Value)
+    Backup-RegDefaultValue -Path $Path
     if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
     Set-ItemProperty -Path $Path -Name '' -Value $Value -Type String -Force
 }
@@ -235,6 +412,7 @@ function Set-ServiceOff {
     param([string]$Name)
     $svc = Get-Service -Name $Name -ErrorAction SilentlyContinue
     if ($null -eq $svc) { Write-Log "service $Name not present, skipped"; return }
+    Backup-ServiceState -Name $Name
     if ($svc.Status -eq 'Running') {
         Stop-Service -Name $Name -Force -ErrorAction SilentlyContinue
     }
@@ -260,6 +438,7 @@ function Remove-BloatwareApp {
         Write-Log "[DRY RUN] would remove $DisplayName"
         return
     }
+    Backup-RemovedApp -DisplayName $DisplayName -Pattern $Pattern
     foreach ($pkg in $found) {
         try {
             # -AllUsers was removed on Windows 11; removal is per-user here,
@@ -334,6 +513,7 @@ function Apply-Tweak {
                 (Join-Path $env:SystemRoot 'SysWOW64\OneDriveSetup.exe')
             ) | Where-Object { Test-Path $_ } | Select-Object -First 1
             if ($od) {
+                Backup-RemovedApp -DisplayName 'OneDrive' -Pattern 'Microsoft.OneDrive'
                 Start-Process $od -ArgumentList '/uninstall' -Wait -NoNewWindow
                 Write-Log 'OneDrive uninstalled'
             } else {
@@ -378,6 +558,7 @@ function Apply-Tweak {
         'net-throttle' {
             # Set-ItemProperty cannot write a DWORD above 0x7FFFFFFF, so this
             # one value goes through the .NET registry API instead.
+            Backup-RegValue 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' 'NetworkThrottlingIndex'
             [Microsoft.Win32.Registry]::SetValue(
                 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile',
                 'NetworkThrottlingIndex',
@@ -432,6 +613,8 @@ function Apply-Tweak {
         }
         'mem-compression' {
             try {
+                $wasOn = (Get-MMAgent -ErrorAction Stop).MemoryCompression
+                Add-MiscBackup @{ Kind = 'MemCompression'; Enabled = [bool]$wasOn }
                 Disable-MMAgent -MemoryCompression -ErrorAction Stop
                 Write-Log 'memory compression disabled'
             } catch {
@@ -445,7 +628,10 @@ function Apply-Tweak {
             $keys = Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Services' -ErrorAction SilentlyContinue |
                 Where-Object { $_.Property -contains 'IoLatencyCap' }
             foreach ($k in $keys) {
-                try { Set-ItemProperty -Path $k.PSPath -Name 'IoLatencyCap' -Value 0 -Type DWord -Force -ErrorAction Stop }
+                try {
+                    Backup-RegValue -Path $k.PSPath -Name 'IoLatencyCap'
+                    Set-ItemProperty -Path $k.PSPath -Name 'IoLatencyCap' -Value 0 -Type DWord -Force -ErrorAction Stop
+                }
                 catch { Write-Log "could not set IoLatencyCap on $($k.Name)" 'WARN' }
             }
             Write-Log "IoLatencyCap set to 0 on $(@($keys).Count) service key(s)"
@@ -459,6 +645,7 @@ function Apply-Tweak {
             $done = 0
             foreach ($k in $keys) {
                 try {
+                    Backup-RegValue -Path $k.PSPath -Name 'EnableIdlePowerManagement'
                     Set-ItemProperty -Path $k.PSPath -Name 'EnableIdlePowerManagement' -Value 0 -Type DWord -Force -ErrorAction Stop
                     $done++
                 } catch {
@@ -493,6 +680,10 @@ function Apply-Tweak {
         }
         'power-highperf' {
             try {
+                $schemeOut = & powercfg /getactivescheme
+                if ($schemeOut -match '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})') {
+                    Add-MiscBackup @{ Kind = 'PowerPlan'; Scheme = $Matches[1] }
+                }
                 & powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
                 if (Assert-ExitCode 'powercfg /setactive') { Write-Log 'high performance power plan activated' }
             }
@@ -504,6 +695,9 @@ function Apply-Tweak {
         }
         'hpet-off' {
             try {
+                $hpetLine = (& bcdedit /enum) -match 'useplatformclock'
+                if ($hpetLine) { Add-MiscBackup @{ Kind = 'Hpet'; Value = ([string]$hpetLine).Split()[-1] } }
+                else { Add-MiscBackup @{ Kind = 'Hpet'; Value = 'absent' } }
                 & bcdedit /set useplatformclock false
                 if (Assert-ExitCode 'bcdedit /set useplatformclock') { Write-Log 'HPET disabled (restart to take effect)' }
             }
@@ -604,6 +798,7 @@ function Apply-Tweak {
         }
         'teredo-off' {
             try {
+                Add-MiscBackup @{ Kind = 'Teredo' }
                 & netsh interface teredo set state disabled
                 if (Assert-ExitCode 'netsh teredo disable') { Write-Log 'Teredo disabled' }
             }
@@ -615,6 +810,10 @@ function Apply-Tweak {
                 $adapters = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and -not $_.Virtual }
                 foreach ($ad in $adapters) {
                     try {
+                        $current = Get-DnsClientServerAddress -InterfaceIndex $ad.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue
+                        $servers = @()
+                        if ($current -and $current.ServerAddresses) { $servers = @($current.ServerAddresses) }
+                        Add-MiscBackup @{ Kind = 'Dns'; AdapterIndex = $ad.InterfaceIndex; Servers = $servers }
                         Set-DnsClientServerAddress -InterfaceIndex $ad.InterfaceIndex -ServerAddresses '1.1.1.1','1.0.0.1' -ErrorAction Stop
                         Write-Log "DNS set to Cloudflare on $($ad.Name)"
                     } catch {
@@ -669,7 +868,7 @@ function Apply-Tweak {
                     }
                 }
             }
-            Write-Log "temp files cleaned ($removed item(s) removed)"
+            Write-Log "temp files cleaned ($removed item(s) removed — deleted files cannot be undone)"
         }
         'clean-update-cache' {
             try { Stop-Service -Name 'wuauserv' -Force -ErrorAction SilentlyContinue } catch { }
@@ -681,10 +880,10 @@ function Apply-Tweak {
                 }
             }
             try { Start-Service -Name 'wuauserv' -ErrorAction SilentlyContinue } catch { }
-            Write-Log "Windows Update download cache cleared ($removed item(s) removed)"
+            Write-Log "Windows Update download cache cleared ($removed item(s) removed — deleted files cannot be undone)"
         }
         'clean-recycle' {
-            try { Clear-RecycleBin -Force -ErrorAction Stop; Write-Log 'Recycle Bin emptied' }
+            try { Clear-RecycleBin -Force -ErrorAction Stop; Write-Log 'Recycle Bin emptied (cannot be undone)' }
             catch { Write-Log "could not empty Recycle Bin: $($_.Exception.Message)" 'WARN' }
         }
         'flush-dns' {
@@ -709,6 +908,8 @@ function Apply-Tweak {
             $n = 0
             foreach ($iface in $ifaces) {
                 try {
+                    Backup-RegValue -Path $iface.PSPath -Name 'TCPNoDelay'
+                    Backup-RegValue -Path $iface.PSPath -Name 'TcpAckFrequency'
                     Set-ItemProperty -Path $iface.PSPath -Name 'TCPNoDelay' -Value 1 -Type DWord -Force -ErrorAction Stop
                     Set-ItemProperty -Path $iface.PSPath -Name 'TcpAckFrequency' -Value 1 -Type DWord -Force -ErrorAction Stop
                     $n++
@@ -965,8 +1166,12 @@ $xaml = @'
             <Button x:Name="BtnHomeInstall" Style="{StaticResource GhostButton}" Content="Open" Grid.Column="1" Margin="0,0,0,0"/>
           </Grid>
         </Border>
-        <Button x:Name="BtnHomeRestore" Style="{StaticResource AccentButton}" Content="Create Restore Point" HorizontalAlignment="Left"/>
-        <TextBlock Text="Make a restore point before you change anything. You can undo everything from it." FontSize="12" Foreground="#9A9AB0" Margin="0,10,0,0" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal">
+          <Button x:Name="BtnHomeRestore" Style="{StaticResource AccentButton}" Content="Create Restore Point" HorizontalAlignment="Left"/>
+          <Button x:Name="BtnHomeUndo" Style="{StaticResource GhostButton}" Content="Undo Last Changes" HorizontalAlignment="Left"/>
+        </StackPanel>
+        <TextBlock Text="Make a restore point before you change anything. Undo restores the last backup WinSlim saved." FontSize="12" Foreground="#9A9AB0" Margin="0,10,0,0" TextWrapping="Wrap"/>
+        <TextBlock x:Name="LblUndo" Text="No backup yet — Undo appears after your first run." FontSize="12" Foreground="#9A9AB0" Margin="0,6,0,0" TextWrapping="Wrap"/>
       </StackPanel>
 
       <!-- Debloat -->
@@ -1195,6 +1400,19 @@ function Set-TogglesChecked {
     Update-HomeCounts
 }
 
+function Update-UndoButton {
+    $latest = Get-LatestBackupFile
+    $btn = $window.FindName('BtnHomeUndo')
+    $lbl = $window.FindName('LblUndo')
+    if ($latest) {
+        $btn.IsEnabled = $true
+        $lbl.Text = "Last backup: $([System.IO.Path]::GetFileName($latest))"
+    } else {
+        $btn.IsEnabled = $false
+        $lbl.Text = 'No backup yet — Undo appears after your first run.'
+    }
+}
+
 # ---------------- wiring ----------------
 $window.FindName('NavHome').Add_Click({ Show-Panel 'Home' })
 $window.FindName('NavDebloat').Add_Click({ Show-Panel 'Debloat' })
@@ -1206,6 +1424,17 @@ $window.FindName('BtnHomeTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('BtnHomeInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('BtnRestore').Add_Click({ Invoke-RestorePoint })
 $window.FindName('BtnHomeRestore').Add_Click({ Invoke-RestorePoint })
+$window.FindName('BtnHomeUndo').Add_Click({
+    Show-Panel 'Log'
+    $statusLabel.Text = 'Undoing last changes...'
+    Pump-UI
+    if (Undo-WinSlimBackup) {
+        $statusLabel.Text = 'Undo done — see the Log tab. A restart may be needed.'
+    } else {
+        $statusLabel.Text = 'Nothing to undo — no backup found.'
+    }
+    Update-UndoButton
+})
 
 $window.FindName('BtnDebloatSafe').Add_Click({
     for ($i = 0; $i -lt $script:DebloatToggles.Count; $i++) {
@@ -1238,7 +1467,10 @@ $window.FindName('BtnDebloatRun').Add_Click({
         }
     }
     Write-Log "debloat done ($n selected)"
-    $statusLabel.Text = "Done — $n app(s) processed. See the Log tab."
+    $backupFile = Save-WinSlimBackup
+    Update-UndoButton
+    if ($backupFile) { $statusLabel.Text = "Done — $n app(s) processed. Backup saved; Undo on Home reverts it." }
+    else { $statusLabel.Text = "Done — $n app(s) processed. See the Log tab." }
 })
 
 $window.FindName('BtnTweaksAll').Add_Click({ Set-TogglesChecked $script:TweakToggles $true })
@@ -1267,7 +1499,10 @@ $window.FindName('BtnTweaksRun').Add_Click({
         }
     }
     Write-Log "tweaks done ($n selected)"
-    $statusLabel.Text = "Done — $n tweak(s) applied. Some changes need a restart."
+    $backupFile = Save-WinSlimBackup
+    Update-UndoButton
+    if ($backupFile) { $statusLabel.Text = "Done — $n tweak(s) applied. Backup saved; Undo on Home reverts it. Some changes need a restart." }
+    else { $statusLabel.Text = "Done — $n tweak(s) applied. Some changes need a restart." }
 })
 
 $window.FindName('BtnInstallAll').Add_Click({ Set-TogglesChecked $script:InstallToggles $true })
@@ -1301,5 +1536,6 @@ $window.FindName('BtnInstallRun').Add_Click({
 
 Show-Panel 'Home'
 Update-HomeCounts
+Update-UndoButton
 [void]$window.ShowDialog()
 Write-Log 'WinSlim closed'
