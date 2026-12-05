@@ -5,6 +5,10 @@
     Copy/Move default value, OneDrive path, -AllUsers removal, exit-code
     checks, and clean-temp deleting its own log; plus cached Appx lookups
     and 3 new opt-in advanced tweaks.
+    v3.2 (2026-12-05) — new Performance page: live CPU / RAM / GPU / Disk
+    graphs (1s, last 60s, only while the page is open) plus Before / After
+    snapshots with a real difference table. No chart library, no
+    background service — drawn with the built-in WPF Canvas.
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -909,6 +913,7 @@ $xaml = @'
         <Button x:Name="NavDebloat" Style="{StaticResource NavButton}" Content="Debloat"/>
         <Button x:Name="NavTweaks" Style="{StaticResource NavButton}" Content="Tweaks"/>
         <Button x:Name="NavInstall" Style="{StaticResource NavButton}" Content="Install"/>
+        <Button x:Name="NavPerformance" Style="{StaticResource NavButton}" Content="Performance"/>
         <Button x:Name="NavLog" Style="{StaticResource NavButton}" Content="Log"/>
         <Button x:Name="BtnRestore" Style="{StaticResource GhostButton}" Content="Create Restore Point" Margin="0,24,0,0" HorizontalAlignment="Stretch"/>
         <TextBlock x:Name="LblAdmin" Text="Running as Administrator" FontSize="11" Foreground="#22C55E" Margin="4,14,0,0" TextWrapping="Wrap"/>
@@ -1030,6 +1035,48 @@ $xaml = @'
         </StackPanel>
       </Grid>
 
+      <!-- Performance -->
+      <Grid x:Name="PanelPerformance" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Performance — before and after, live" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="Live graphs update every second, only while this page is open. Take a Before snapshot, run Debloat / Tweaks, then take an After snapshot." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="BtnPerfBefore" Style="{StaticResource GhostButton}" Content="Take Before Snapshot"/>
+          <Button x:Name="BtnPerfAfter" Style="{StaticResource GhostButton}" Content="Take After Snapshot"/>
+          <Button x:Name="BtnPerfLive" Style="{StaticResource AccentButton}" Content="Start Live"/>
+          <Button x:Name="BtnPerfClear" Style="{StaticResource GhostButton}" Content="Clear"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="CPU — % Processor Time" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+            <TextBlock x:Name="LblPerfCPU" Text="CPU: —" FontSize="12" Foreground="#9A9AB0" Margin="0,2,0,4"/>
+            <Border Background="#232336" CornerRadius="8" Padding="6" Margin="0,0,0,12"><Canvas x:Name="CanvasCPU" Height="80" Background="Transparent"/></Border>
+            <TextBlock Text="RAM — % used (Memory)" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+            <TextBlock x:Name="LblPerfRAM" Text="RAM: —" FontSize="12" Foreground="#9A9AB0" Margin="0,2,0,4"/>
+            <Border Background="#232336" CornerRadius="8" Padding="6" Margin="0,0,0,12"><Canvas x:Name="CanvasRAM" Height="80" Background="Transparent"/></Border>
+            <TextBlock Text="GPU — % utilisation" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+            <TextBlock x:Name="LblPerfGPU" Text="GPU: —" FontSize="12" Foreground="#9A9AB0" Margin="0,2,0,4"/>
+            <Border Background="#232336" CornerRadius="8" Padding="6" Margin="0,0,0,12"><Canvas x:Name="CanvasGPU" Height="80" Background="Transparent"/></Border>
+            <TextBlock Text="Disk — % Disk Time (system drive)" FontSize="13" FontWeight="SemiBold" Foreground="White"/>
+            <TextBlock x:Name="LblPerfDisk" Text="Disk: —" FontSize="12" Foreground="#9A9AB0" Margin="0,2,0,4"/>
+            <Border Background="#232336" CornerRadius="8" Padding="6" Margin="0,0,0,12"><Canvas x:Name="CanvasDisk" Height="80" Background="Transparent"/></Border>
+            <TextBlock Text="Note: GPU shows N/A if the driver does not report it. This page cannot measure in-game FPS — that needs the game or MSI Afterburner." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="3" Background="#232336" CornerRadius="10" Padding="14" Margin="0,12,0,0">
+          <StackPanel>
+            <TextBlock x:Name="LblPerfBefore" Text="Before: not taken yet — click Take Before Snapshot." FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap"/>
+            <TextBlock x:Name="LblPerfAfter" Text="After: not taken yet." FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <TextBlock x:Name="LblPerfDelta" Text="Difference: take both snapshots to compare." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,4,0,0"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+
       <!-- Log -->
       <Grid x:Name="PanelLog" Grid.Row="0" Visibility="Collapsed">
         <Grid.RowDefinitions>
@@ -1144,12 +1191,140 @@ foreach ($a in $script:InstallApps) {
     [void]$listInstall.Children.Add($row.Card)
 }
 
+# ---------------- performance (v3.2) ----------------
+# Light by design: no chart library, no background service. Samples use
+# CIM PerfFormatted counters (instant snapshots, no 1s Get-Counter block).
+# The live timer only runs while the Performance page is open.
+$script:PerfSamples = @{
+    CPU  = [System.Collections.ArrayList]::new()
+    RAM  = [System.Collections.ArrayList]::new()
+    GPU  = [System.Collections.ArrayList]::new()
+    Disk = [System.Collections.ArrayList]::new()
+}
+$script:PerfBefore = $null
+$script:PerfAfter = $null
+$script:PerfTimer = $null
+
+function Get-PerfSample {
+    $cpu = 0; $disk = 0; $gpu = -1; $ramPct = 0; $freeGB = 0; $procCount = 0
+    try {
+        $proc = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction Stop
+        if ($proc) { $cpu = [double]$proc.PercentProcessorTime }
+    } catch { }
+    try {
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+        $totalKB = [double]$os.TotalVisibleMemorySize; $freeKB = [double]$os.FreePhysicalMemory
+        if ($totalKB -gt 0) { $ramPct = ($totalKB - $freeKB) / $totalKB * 100 }
+        $freeGB = $freeKB / 1024 / 1024
+        $procCount = [int]$os.NumberOfProcesses
+    } catch { }
+    try {
+        $d = Get-CimInstance -ClassName Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -ErrorAction Stop
+        if ($d) { $disk = [double]$d.PercentDiskTime }
+    } catch { }
+    try {
+        $g = Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction Stop |
+            Where-Object { $_.Name -like '*engtype_3D*' }
+        if ($g) {
+            $gpu = [double](($g | Measure-Object -Property UtilizationPercentage -Sum).Sum)
+            if ($gpu -gt 100) { $gpu = 100 }
+        }
+    } catch { $gpu = -1 }
+    return @{
+        CPU = [math]::Round($cpu, 1); RAM = [math]::Round($ramPct, 1)
+        FreeRAMGB = [math]::Round($freeGB, 2); GPU = [math]::Round($gpu, 1)
+        Disk = [math]::Round($disk, 1); Processes = $procCount; Time = (Get-Date)
+    }
+}
+
+function Update-PerfGraph {
+    param($Canvas, $Samples, [string]$Color)
+    if ($null -eq $Canvas) { return }
+    $w = $Canvas.ActualWidth; $h = $Canvas.ActualHeight
+    if ($w -lt 10) { $w = 600 }
+    if ($h -lt 10) { $h = 80 }
+    $Canvas.Children.Clear()
+    $mid = New-Object System.Windows.Shapes.Line
+    $mid.X1 = 0; $mid.X2 = $w; $mid.Y1 = $h / 2; $mid.Y2 = $h / 2
+    $mid.Stroke = Convert-Brush '#3A3A4D'; $mid.StrokeThickness = 1
+    [void]$Canvas.Children.Add($mid)
+    if ($Samples.Count -lt 2) { return }
+    $pts = New-Object System.Windows.Media.PointCollection
+    for ($i = 0; $i -lt $Samples.Count; $i++) {
+        $v = [double]$Samples[$i]
+        if ($v -lt 0) { $v = 0 }
+        if ($v -gt 100) { $v = 100 }
+        $x = $i / 59 * $w
+        $y = $h - ($v / 100 * $h)
+        [void]$pts.Add((New-Object System.Windows.Point($x, $y)))
+    }
+    $line = New-Object System.Windows.Shapes.Polyline
+    $line.Points = $pts; $line.Stroke = Convert-Brush $Color; $line.StrokeThickness = 2
+    [void]$Canvas.Children.Add($line)
+}
+
+function Invoke-PerfTick {
+    $s = Get-PerfSample
+    foreach ($k in @('CPU', 'RAM', 'GPU', 'Disk')) {
+        [void]$script:PerfSamples[$k].Add($s[$k])
+        if ($script:PerfSamples[$k].Count -gt 60) { $script:PerfSamples[$k].RemoveAt(0) }
+    }
+    $window.FindName('LblPerfCPU').Text = "CPU: $($s.CPU)%"
+    $window.FindName('LblPerfRAM').Text = "RAM: $($s.RAM)% used, $($s.FreeRAMGB) GB free"
+    $gpuText = if ($s.GPU -lt 0) { 'N/A (driver did not report GPU)' } else { "$($s.GPU)%" }
+    $window.FindName('LblPerfGPU').Text = "GPU: $gpuText"
+    $window.FindName('LblPerfDisk').Text = "Disk: $($s.Disk)%"
+    Update-PerfGraph -Canvas $window.FindName('CanvasCPU') -Samples $script:PerfSamples.CPU -Color '#8B5CF6'
+    Update-PerfGraph -Canvas $window.FindName('CanvasRAM') -Samples $script:PerfSamples.RAM -Color '#00F7FF'
+    Update-PerfGraph -Canvas $window.FindName('CanvasGPU') -Samples $script:PerfSamples.GPU -Color '#22C55E'
+    Update-PerfGraph -Canvas $window.FindName('CanvasDisk') -Samples $script:PerfSamples.Disk -Color '#F59E0B'
+}
+
+function New-PerfSnapshot {
+    # Average the last 5 live samples if we have them — a single instant is noisy.
+    if ($script:PerfSamples.CPU.Count -ge 5) {
+        $cpu = ($script:PerfSamples.CPU | Select-Object -Last 5 | Measure-Object -Average).Average
+        $ram = ($script:PerfSamples.RAM | Select-Object -Last 5 | Measure-Object -Average).Average
+        $gpuVals = @($script:PerfSamples.GPU | Select-Object -Last 5 | Where-Object { $_ -ge 0 })
+        $gpu = if ($gpuVals.Count -gt 0) { ($gpuVals | Measure-Object -Average).Average } else { -1 }
+        $disk = ($script:PerfSamples.Disk | Select-Object -Last 5 | Measure-Object -Average).Average
+        $s = Get-PerfSample
+        return @{
+            CPU = [math]::Round($cpu, 1); RAM = [math]::Round($ram, 1)
+            FreeRAMGB = $s.FreeRAMGB; GPU = [math]::Round($gpu, 1)
+            Disk = [math]::Round($disk, 1); Processes = $s.Processes; Time = (Get-Date)
+        }
+    }
+    return (Get-PerfSample)
+}
+
+function Format-PerfSnapshot {
+    param($Snap, [string]$Label)
+    if ($null -eq $Snap) { return "$Label not taken yet." }
+    $gpuText = if ($Snap.GPU -lt 0) { 'N/A' } else { "$($Snap.GPU)%" }
+    return "$Label ($($Snap.Time.ToString('HH:mm:ss'))): CPU $($Snap.CPU)% | RAM $($Snap.RAM)% used, $($Snap.FreeRAMGB) GB free | GPU $gpuText | Disk $($Snap.Disk)% | Processes $($Snap.Processes)"
+}
+
+function Show-PerfComparison {
+    if ($null -eq $script:PerfBefore -or $null -eq $script:PerfAfter) { return }
+    $b = $script:PerfBefore; $a = $script:PerfAfter
+    $cpuD = [math]::Round($a.CPU - $b.CPU, 1)
+    $ramD = [math]::Round($a.RAM - $b.RAM, 1)
+    $freeD = [math]::Round($a.FreeRAMGB - $b.FreeRAMGB, 2)
+    $diskD = [math]::Round($a.Disk - $b.Disk, 1)
+    $procD = $a.Processes - $b.Processes
+    $gpuD = if ($a.GPU -lt 0 -or $b.GPU -lt 0) { 'N/A' } else { "$([math]::Round($a.GPU - $b.GPU, 1))%" }
+    $window.FindName('LblPerfDelta').Text = "Difference (After - Before): CPU ${cpuD}% | RAM ${ramD}% | Free RAM ${freeD} GB | GPU $gpuD | Disk ${diskD}% | Processes $procD  — lower CPU / RAM / Disk and more free RAM is better."
+    Write-Log "performance comparison: $($window.FindName('LblPerfDelta').Text)"
+}
+
 # Navigation
 $panels = @{
     Home    = $window.FindName('PanelHome')
     Debloat = $window.FindName('PanelDebloat')
     Tweaks  = $window.FindName('PanelTweaks')
     Install = $window.FindName('PanelInstall')
+    Performance = $window.FindName('PanelPerformance')
     Log     = $window.FindName('PanelLog')
 }
 $navButtons = @{
@@ -1157,11 +1332,17 @@ $navButtons = @{
     Debloat = $window.FindName('NavDebloat')
     Tweaks  = $window.FindName('NavTweaks')
     Install = $window.FindName('NavInstall')
+    Performance = $window.FindName('NavPerformance')
     Log     = $window.FindName('NavLog')
 }
 
 function Show-Panel {
     param([string]$Name)
+    if ($Name -ne 'Performance' -and $null -ne $script:PerfTimer -and $script:PerfTimer.IsEnabled) {
+        $script:PerfTimer.Stop()
+        $btn = $window.FindName('BtnPerfLive')
+        if ($null -ne $btn) { $btn.Content = 'Start Live' }
+    }
     foreach ($key in $panels.Keys) {
         $panels[$key].Visibility = if ($key -eq $Name) { 'Visible' } else { 'Collapsed' }
         $navButtons[$key].Background = if ($key -eq $Name) { Convert-Brush '#2A2A3D' } else { Convert-Brush 'Transparent' }
@@ -1201,6 +1382,55 @@ $window.FindName('NavDebloat').Add_Click({ Show-Panel 'Debloat' })
 $window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
+$window.FindName('NavPerformance').Add_Click({ Show-Panel 'Performance' })
+$window.FindName('BtnPerfBefore').Add_Click({
+    $script:PerfBefore = New-PerfSnapshot
+    $window.FindName('LblPerfBefore').Text = Format-PerfSnapshot -Snap $script:PerfBefore -Label 'Before'
+    Write-Log "performance Before snapshot: $($window.FindName('LblPerfBefore').Text)"
+    Show-PerfComparison
+    $statusLabel.Text = 'Before snapshot taken. Run Debloat / Tweaks, then take the After snapshot.'
+})
+$window.FindName('BtnPerfAfter').Add_Click({
+    $script:PerfAfter = New-PerfSnapshot
+    $window.FindName('LblPerfAfter').Text = Format-PerfSnapshot -Snap $script:PerfAfter -Label 'After'
+    Write-Log "performance After snapshot: $($window.FindName('LblPerfAfter').Text)"
+    Show-PerfComparison
+    $statusLabel.Text = 'After snapshot taken. See the Difference line below the graphs.'
+})
+$window.FindName('BtnPerfLive').Add_Click({
+    if ($null -eq $script:PerfTimer) {
+        $script:PerfTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:PerfTimer.Interval = [System.TimeSpan]::FromSeconds(1)
+        $script:PerfTimer.Add_Tick({ Invoke-PerfTick })
+    }
+    if ($script:PerfTimer.IsEnabled) {
+        $script:PerfTimer.Stop()
+        $window.FindName('BtnPerfLive').Content = 'Start Live'
+        Write-Log 'performance live stopped'
+    } else {
+        Invoke-PerfTick
+        $script:PerfTimer.Start()
+        $window.FindName('BtnPerfLive').Content = 'Stop Live'
+        Write-Log 'performance live started (1s, stops when you leave this page)'
+    }
+})
+$window.FindName('BtnPerfClear').Add_Click({
+    if ($null -ne $script:PerfTimer -and $script:PerfTimer.IsEnabled) { $script:PerfTimer.Stop() }
+    $window.FindName('BtnPerfLive').Content = 'Start Live'
+    foreach ($k in @('CPU', 'RAM', 'GPU', 'Disk')) { $script:PerfSamples[$k].Clear() }
+    $script:PerfBefore = $null; $script:PerfAfter = $null
+    $window.FindName('LblPerfCPU').Text = 'CPU: —'
+    $window.FindName('LblPerfRAM').Text = 'RAM: —'
+    $window.FindName('LblPerfGPU').Text = 'GPU: —'
+    $window.FindName('LblPerfDisk').Text = 'Disk: —'
+    $window.FindName('LblPerfBefore').Text = 'Before: not taken yet — click Take Before Snapshot.'
+    $window.FindName('LblPerfAfter').Text = 'After: not taken yet.'
+    $window.FindName('LblPerfDelta').Text = 'Difference: take both snapshots to compare.'
+    foreach ($c in @('CanvasCPU', 'CanvasRAM', 'CanvasGPU', 'CanvasDisk')) {
+        $cv = $window.FindName($c); if ($null -ne $cv) { $cv.Children.Clear() }
+    }
+    Write-Log 'performance cleared'
+})
 $window.FindName('BtnHomeDebloat').Add_Click({ Show-Panel 'Debloat' })
 $window.FindName('BtnHomeTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('BtnHomeInstall').Add_Click({ Show-Panel 'Install' })
