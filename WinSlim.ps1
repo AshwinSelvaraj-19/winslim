@@ -1,6 +1,10 @@
 <#
 .SYNOPSIS
     WinSlim — a Windows 10 / 11 debloat & tweaks utility.
+    v3.1 (2026-12-05) — fixes for conflicting timeouts, slow registry scans,
+    Copy/Move default value, OneDrive path, -AllUsers removal, exit-code
+    checks, and clean-temp deleting its own log; plus cached Appx lookups
+    and 3 new opt-in advanced tweaks.
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -165,6 +169,10 @@ $script:Tweaks = @(
     @{ Id = 'clean-update-cache';    Name = 'Cleanup: Clear Windows Update download cache';               Checked = $false }
     @{ Id = 'clean-recycle';         Name = 'Cleanup: Empty Recycle Bin';                                 Checked = $false }
     @{ Id = 'flush-dns';             Name = 'Cleanup: Flush DNS cache';                                   Checked = $false }
+    # --- Advanced opt-in additions (v3.1, all OFF by default) ---
+    @{ Id = 'startup-delay';         Name = 'System: Disable 10s startup delay for desktop apps';          Checked = $false }
+    @{ Id = 'power-throttling-off';  Name = 'Power: Disable Power Throttling (full speed for background apps)'; Checked = $false }
+    @{ Id = 'nagle-off';             Name = 'Network: Disable Nagle algorithm for lower gaming latency';     Checked = $false }
 )
 
 # ---------------- data: apps to install (winget) ----------------
@@ -190,6 +198,39 @@ function Set-RegValue {
     Set-ItemProperty -Path $Path -Name $Name -Value $Value -Type $Type -Force
 }
 
+function Set-RegDefaultValue {
+    # Set a registry key's (Default) value. Set-ItemProperty -Name '(Default)'
+    # creates a literal value named '(Default)' instead of the default value,
+    # so use the empty name, which is the real default value.
+    param([string]$Path, [string]$Value)
+    if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
+    Set-ItemProperty -Path $Path -Name '' -Value $Value -Type String -Force
+}
+
+function Assert-ExitCode {
+    # Only log on failure. $LASTEXITCODE is 0 on success for native commands.
+    param([string]$Action)
+    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+        Write-Log "$Action failed with exit code $LASTEXITCODE" 'WARN'
+        return $false
+    }
+    return $true
+}
+
+# Appx / provisioned package cache. The original code called
+# Get-AppxPackage -AllUsers + Get-AppxProvisionedPackage -Online once per
+# app (29x) — both are slow. Load them once and reuse them.
+$script:AppxCache = $null
+$script:ProvCache = $null
+$script:AppxCacheLoaded = $false
+function Get-CachedAppxPackages {
+    if (-not $script:AppxCacheLoaded) {
+        $script:AppxCache = @(Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue)
+        $script:ProvCache = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue)
+        $script:AppxCacheLoaded = $true
+    }
+}
+
 function Set-ServiceOff {
     param([string]$Name)
     $svc = Get-Service -Name $Name -ErrorAction SilentlyContinue
@@ -208,9 +249,9 @@ function Remove-BloatwareApp {
         Write-Log 'Appx commands not available on this system — app removal skipped' 'WARN'
         return
     }
-    $found = Get-AppxPackage -AllUsers "*$Pattern*" -ErrorAction SilentlyContinue
-    $prov = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -like "*$Pattern*" }
+    Get-CachedAppxPackages
+    $found = @($script:AppxCache | Where-Object { $_.Name -like "*$Pattern*" -or $_.PackageFullName -like "*$Pattern*" })
+    $prov = @($script:ProvCache | Where-Object { $_.DisplayName -like "*$Pattern*" })
     if (-not $found -and -not $prov) {
         Write-Log "$DisplayName — not installed, skipped"
         return
@@ -221,7 +262,9 @@ function Remove-BloatwareApp {
     }
     foreach ($pkg in $found) {
         try {
-            Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction Stop
+            # -AllUsers was removed on Windows 11; removal is per-user here,
+            # provisioned removal below covers new users.
+            Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction Stop
             Write-Log "removed $DisplayName ($($pkg.PackageFullName))"
         } catch {
             Write-Log "could not remove $($pkg.PackageFullName): $($_.Exception.Message)" 'WARN'
@@ -286,8 +329,11 @@ function Apply-Tweak {
             Write-Log 'Cortana disabled'
         }
         'onedrive' {
-            $od = Join-Path $env:SystemRoot 'System32\OneDriveSetup.exe'
-            if (Test-Path $od) {
+            $od = @(
+                (Join-Path $env:SystemRoot 'System32\OneDriveSetup.exe'),
+                (Join-Path $env:SystemRoot 'SysWOW64\OneDriveSetup.exe')
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if ($od) {
                 Start-Process $od -ArgumentList '/uninstall' -Wait -NoNewWindow
                 Write-Log 'OneDrive uninstalled'
             } else {
@@ -344,8 +390,8 @@ function Apply-Tweak {
             if (-not (Test-Path 'HKCR:\')) {
                 New-PSDrive -Name HKCR -PSProvider Registry -Root HKEY_CLASSES_ROOT -ErrorAction SilentlyContinue | Out-Null
             }
-            Set-RegValue 'HKCR:\AllFilesystemObjects\shellex\ContextMenuHandlers\Copy To' '(Default)' '{C2FBB630-2971-11D1-A18C-00C04FD75D13}' 'String'
-            Set-RegValue 'HKCR:\AllFilesystemObjects\shellex\ContextMenuHandlers\Move To' '(Default)' '{C2FBB631-2971-11D1-A18C-00C04FD75D13}' 'String'
+            Set-RegDefaultValue 'HKCR:\AllFilesystemObjects\shellex\ContextMenuHandlers\Copy To' '{C2FBB630-2971-11D1-A18C-00C04FD75D13}'
+            Set-RegDefaultValue 'HKCR:\AllFilesystemObjects\shellex\ContextMenuHandlers\Move To' '{C2FBB631-2971-11D1-A18C-00C04FD75D13}'
             Set-RegValue 'HKCU:\Control Panel\Desktop' 'AutoEndTasks' '1' 'String'
             Set-RegValue 'HKCU:\Control Panel\Desktop' 'HungAppTimeout' '1000' 'String'
             Set-RegValue 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' '0' 'String'
@@ -361,14 +407,18 @@ function Apply-Tweak {
             Write-Log 'AskVG faster-Windows tweaks applied'
         }
         'responsiveness' {
-            # "Increase Responsiveness" minus SystemResponsiveness: fps-opt owns that
-            # key (1), this file set it to 0 — including both would fight over it.
+            # Canonical UI timeouts, shared with win10-faster and perf-ui — do
+            # not change one without the others:
+            # HungAppTimeout 1000, WaitToKillAppTimeout 2000,
+            # LowLevelHooksTimeout 1000, MenuShowDelay 0, AutoEndTasks 1,
+            # WaitToKillServiceTimeout 2000 (HKLM only — there is no such
+            # value under HKCU\Control Panel\Desktop, the old line was wrong).
+            # SystemResponsiveness is owned by fps-opt (1), not set here.
             Set-RegValue 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' '0' 'String'
-            Set-RegValue 'HKCU:\Control Panel\Desktop' 'WaitToKillAppTimeout' '5000' 'String'
-            Set-RegValue 'HKCU:\Control Panel\Desktop' 'HungAppTimeout' '4000' 'String'
+            Set-RegValue 'HKCU:\Control Panel\Desktop' 'WaitToKillAppTimeout' '2000' 'String'
+            Set-RegValue 'HKCU:\Control Panel\Desktop' 'HungAppTimeout' '1000' 'String'
             Set-RegValue 'HKCU:\Control Panel\Desktop' 'AutoEndTasks' '1' 'String'
-            Set-RegValue 'HKCU:\Control Panel\Desktop' 'LowLevelHooksTimeout' 4096
-            Set-RegValue 'HKCU:\Control Panel\Desktop' 'WaitToKillServiceTimeout' '2000' 'String'
+            Set-RegValue 'HKCU:\Control Panel\Desktop' 'LowLevelHooksTimeout' 1000
             Set-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control' 'WaitToKillServiceTimeout' '2000' 'String'
             Write-Log 'responsiveness timeouts applied'
         }
@@ -389,7 +439,10 @@ function Apply-Tweak {
             }
         }
         'iolatencycap' {
-            $keys = Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Services' -Recurse -ErrorAction SilentlyContinue |
+            # No -Recurse: IoLatencyCap lives on the service key itself, so
+            # direct children are enough. Recursing Services was slow for
+            # no benefit.
+            $keys = Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Services' -ErrorAction SilentlyContinue |
                 Where-Object { $_.Property -contains 'IoLatencyCap' }
             foreach ($k in $keys) {
                 try { Set-ItemProperty -Path $k.PSPath -Name 'IoLatencyCap' -Value 0 -Type DWord -Force -ErrorAction Stop }
@@ -398,7 +451,10 @@ function Apply-Tweak {
             Write-Log "IoLatencyCap set to 0 on $(@($keys).Count) service key(s)"
         }
         'storport-idle' {
-            $keys = Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Enum' -Recurse -ErrorAction SilentlyContinue |
+            # Depth 4 only: Enum\<bus>\<device>\<instance>\Device Parameters\StorPort.
+            # Full -Recurse over Enum scanned thousands of keys (most
+            # protected) and was very slow.
+            $keys = Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Enum' -Depth 4 -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -match 'StorPort$' }
             $done = 0
             foreach ($k in $keys) {
@@ -419,8 +475,9 @@ function Apply-Tweak {
             Set-RegValue 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' '0' -Type String
             Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer' 'NoLowDiskSpaceChecks' 1
             Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'DisallowShaking' 1
-            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'Hidden' 1
-            Write-Log 'faster UI response applied (hung apps, menu delay, Aero Shake off, hidden files shown)'
+            # NOTE: the old code also set Hidden=1 here (show hidden files).
+            # Removed — that is not a performance tweak and surprised users.
+            Write-Log 'faster UI response applied (hung apps, menu delay, Aero Shake off)'
         }
         'anim-off' {
             Set-RegValue 'HKCU:\Control Panel\Desktop\WindowMetrics' 'MinAnimate' '0' -Type String
@@ -435,7 +492,10 @@ function Apply-Tweak {
             Write-Log 'transparency effects disabled'
         }
         'power-highperf' {
-            try { & powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c; Write-Log 'high performance power plan activated' }
+            try {
+                & powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
+                if (Assert-ExitCode 'powercfg /setactive') { Write-Log 'high performance power plan activated' }
+            }
             catch { Write-Log "could not set power plan: $($_.Exception.Message)" 'WARN' }
         }
         'fast-startup-off' {
@@ -443,7 +503,10 @@ function Apply-Tweak {
             Write-Log 'fast startup disabled'
         }
         'hpet-off' {
-            try { & bcdedit /set useplatformclock false; Write-Log 'HPET disabled (restart to take effect)' }
+            try {
+                & bcdedit /set useplatformclock false
+                if (Assert-ExitCode 'bcdedit /set useplatformclock') { Write-Log 'HPET disabled (restart to take effect)' }
+            }
             catch { Write-Log "could not disable HPET: $($_.Exception.Message)" 'WARN' }
         }
         'game-mode' {
@@ -540,12 +603,16 @@ function Apply-Tweak {
             Write-Log 'Wi-Fi Sense disabled'
         }
         'teredo-off' {
-            try { & netsh interface teredo set state disabled; Write-Log 'Teredo disabled' }
+            try {
+                & netsh interface teredo set state disabled
+                if (Assert-ExitCode 'netsh teredo disable') { Write-Log 'Teredo disabled' }
+            }
             catch { Write-Log "could not disable Teredo: $($_.Exception.Message)" 'WARN' }
         }
         'dns-cloudflare' {
             try {
-                $adapters = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' }
+                # Skip virtual / VPN adapters — changing their DNS breaks VPNs.
+                $adapters = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and -not $_.Virtual }
                 foreach ($ad in $adapters) {
                     try {
                         Set-DnsClientServerAddress -InterfaceIndex $ad.InterfaceIndex -ServerAddresses '1.1.1.1','1.0.0.1' -ErrorAction Stop
@@ -597,6 +664,7 @@ function Apply-Tweak {
             foreach ($dir in @($env:TEMP, 'C:\Windows\Temp')) {
                 if ($dir -and (Test-Path $dir)) {
                     foreach ($it in (Get-ChildItem -Path $dir -Force -ErrorAction SilentlyContinue)) {
+                        if ($it.FullName -eq $script:LogDir) { continue }
                         try { Remove-Item -Path $it.FullName -Recurse -Force -ErrorAction Stop; $removed++ } catch { }
                     }
                 }
@@ -620,8 +688,33 @@ function Apply-Tweak {
             catch { Write-Log "could not empty Recycle Bin: $($_.Exception.Message)" 'WARN' }
         }
         'flush-dns' {
-            try { & ipconfig /flushdns; Write-Log 'DNS cache flushed' }
+            try {
+                & ipconfig /flushdns | Out-Null
+                if (Assert-ExitCode 'ipconfig /flushdns') { Write-Log 'DNS cache flushed' }
+            }
             catch { Write-Log "could not flush DNS: $($_.Exception.Message)" 'WARN' }
+        }
+        'startup-delay' {
+            Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize' 'StartupDelayInMSec' 0
+            Write-Log 'startup delay disabled (desktop apps start immediately)'
+        }
+        'power-throttling-off' {
+            Set-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' 'PowerThrottlingOff' 1
+            Write-Log 'Power Throttling disabled'
+        }
+        'nagle-off' {
+            # TCPNoDelay + TcpAckFrequency on every interface: lower latency
+            # in games, at the cost of slightly more small packets.
+            $ifaces = Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces' -ErrorAction SilentlyContinue
+            $n = 0
+            foreach ($iface in $ifaces) {
+                try {
+                    Set-ItemProperty -Path $iface.PSPath -Name 'TCPNoDelay' -Value 1 -Type DWord -Force -ErrorAction Stop
+                    Set-ItemProperty -Path $iface.PSPath -Name 'TcpAckFrequency' -Value 1 -Type DWord -Force -ErrorAction Stop
+                    $n++
+                } catch { Write-Log "could not set Nagle off on $($iface.Name)" 'WARN' }
+            }
+            Write-Log "Nagle algorithm disabled on $n interface(s)"
         }
         default { Write-Log "unknown tweak: $Id" 'WARN' }
     }
@@ -854,7 +947,7 @@ $xaml = @'
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0">
               <TextBlock Text="Tweaks" FontSize="12" Foreground="#9A9AB0"/>
-              <TextBlock x:Name="HomeTweaksCount" Text="13 tweaks selected" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
+              <TextBlock x:Name="HomeTweaksCount" Text="27 tweaks selected" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
             </StackPanel>
             <Button x:Name="BtnHomeTweaks" Style="{StaticResource GhostButton}" Content="Open" Grid.Column="1" Margin="0,0,0,0"/>
           </Grid>
