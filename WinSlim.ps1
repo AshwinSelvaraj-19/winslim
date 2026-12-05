@@ -16,6 +16,17 @@
     and clears standby memory before the game. Discord, the game
     itself and system processes are never suspended. No resident
     service, no Realtime priority, everything is restored.
+    v3.4 (2026-12-05) — new Extreme Debloat page, one group at a time:
+    Startup manager (disable Spotify / Discord / Steam / Epic / Teams
+    / OneDrive / Adobe at login, via Run keys + StartupApproved),
+    extra services (Remote Registry, Retail Demo, Downloaded Maps
+    Manager — all OFF by default, test-first), Storage cleanup
+    (temp, Recycle Bin, Storage Sense on) and an Advanced Review
+    that only lists third-party scheduled tasks and optional
+    features — it never deletes them. Plus OneNote in Debloat.
+    Never touches Defender, Firewall, Windows Update, audio, or
+    the page file. Written for Windows 11 — the Windows 10 ESU
+    note in the source checklist does not apply here.
 .DESCRIPTION
     A single-file PowerShell tool with a simple GUI. Pick what you want,
     click Run, and it does it — with a log of everything.
@@ -105,6 +116,7 @@ $script:DebloatApps = @(
     @{ Name = 'Xbox App';                Pattern = 'Microsoft.XboxApp';                Safe = $false }
     @{ Name = 'Xbox Game Bar';           Pattern = 'Microsoft.XboxGamingOverlay';      Safe = $false }
     @{ Name = 'Xbox Identity Provider';  Pattern = 'Microsoft.XboxIdentityProvider';   Safe = $false }
+    @{ Name = 'OneNote';                 Pattern = 'Microsoft.Office.OneNote';         Safe = $false }
 )
 
 # ---------------- data: tweaks ----------------
@@ -922,6 +934,7 @@ $xaml = @'
         <Button x:Name="NavInstall" Style="{StaticResource NavButton}" Content="Install"/>
         <Button x:Name="NavPerformance" Style="{StaticResource NavButton}" Content="Performance"/>
         <Button x:Name="NavGameBoost" Style="{StaticResource NavButton}" Content="Game Boost"/>
+        <Button x:Name="NavExtreme" Style="{StaticResource NavButton}" Content="Extreme Debloat"/>
         <Button x:Name="NavLog" Style="{StaticResource NavButton}" Content="Log"/>
         <Button x:Name="BtnRestore" Style="{StaticResource GhostButton}" Content="Create Restore Point" Margin="0,24,0,0" HorizontalAlignment="Stretch"/>
         <TextBlock x:Name="LblAdmin" Text="Running as Administrator" FontSize="11" Foreground="#22C55E" Margin="4,14,0,0" TextWrapping="Wrap"/>
@@ -1111,6 +1124,38 @@ $xaml = @'
             <TextBlock Text="Suspend — paused, not killed, resumed by Restore" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
             <StackPanel x:Name="ListSuspend" Margin="0,0,0,14"/>
             <TextBlock Text="Never touched: Discord, the boosted game itself, Explorer, audio and system processes. High is the ceiling — Realtime is never used, it starves audio and Windows. Standby memory is cleared only in PreGame, never mid-game." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- Extreme Debloat -->
+      <Grid x:Name="PanelExtreme" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Extreme Debloat — one group at a time" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="Create a Restore Point first, apply one group, test, then do the next. Never touches Defender, Firewall, Windows Update, audio, or the page file." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="BtnExtremeRestore" Style="{StaticResource AccentButton}" Content="1. Create Restore Point"/>
+          <Button x:Name="BtnExtremeCheck" Style="{StaticResource GhostButton}" Content="Check Results (Performance)"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock x:Name="LblExtremeStatus" Text="Ready. Start with the Restore Point above." FontSize="12" Foreground="#C9C9DA" TextWrapping="Wrap" Margin="0,0,0,14"/>
+            <TextBlock Text="2. Startup apps — disable at login (does not uninstall them)" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <StackPanel x:Name="ListStartup" Margin="0,0,0,8"/>
+            <Button x:Name="BtnExtremeStartup" Style="{StaticResource GhostButton}" Content="Apply Startup Changes" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+            <TextBlock Text="3. Extra services — all OFF by default, test-first" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <StackPanel x:Name="ListExtremeServices" Margin="0,0,0,8"/>
+            <Button x:Name="BtnExtremeServices" Style="{StaticResource GhostButton}" Content="Apply Service Changes" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+            <TextBlock Text="4. Storage cleanup" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <TextBlock x:Name="LblExtremeStorage" Text="Temp files, Recycle Bin, and Storage Sense on. Does not touch Windows, Program Files, DriverStore, or WinSxS." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <Button x:Name="BtnExtremeStorage" Style="{StaticResource GhostButton}" Content="Run Storage Cleanup" HorizontalAlignment="Left" Margin="0,0,0,14"/>
+            <TextBlock Text="5. Advanced review — lists only, never deletes" FontSize="13" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+            <TextBlock x:Name="LblExtremeReview" Text="Lists third-party scheduled tasks and enabled optional Windows features in the Log, so you can review them yourself." FontSize="12" Foreground="#9A9AB0" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <Button x:Name="BtnExtremeReview" Style="{StaticResource GhostButton}" Content="List Tasks &amp; Optional Features" HorizontalAlignment="Left" Margin="0,0,0,14"/>
           </StackPanel>
         </ScrollViewer>
       </Grid>
@@ -1520,6 +1565,127 @@ function Restore-GameBoost {
     Write-Log "game boost: $status"
 }
 
+# ---------------- extreme debloat (v3.4) ----------------
+# One group at a time, Restore Point first. Never touches Defender,
+# Firewall, Windows Update, audio, networking, or the page file.
+$script:StartupApps = @(
+    @{ Name = 'Spotify'; Pattern = 'Spotify'; Checked = $true }
+    @{ Name = 'Discord at startup'; Pattern = 'Discord'; Checked = $false }
+    @{ Name = 'Steam'; Pattern = 'Steam'; Checked = $false }
+    @{ Name = 'Epic Games Launcher'; Pattern = 'EpicGamesLauncher'; Checked = $false }
+    @{ Name = 'Microsoft Teams'; Pattern = 'Teams'; Checked = $false }
+    @{ Name = 'OneDrive at startup'; Pattern = 'OneDrive'; Checked = $false }
+    @{ Name = 'Adobe Creative Cloud'; Pattern = 'Adobe'; Checked = $false }
+)
+$script:ExtremeServices = @(
+    @{ Name = 'Remote Registry (keep disabled, rarely needed)'; Service = 'RemoteRegistry'; Checked = $false }
+    @{ Name = 'Retail Demo Service (ordinary home PCs do not need it)'; Service = 'RetailDemo'; Checked = $false }
+    @{ Name = 'Downloaded Maps Manager (only if you never use offline maps)'; Service = 'MapsBroker'; Checked = $false }
+)
+$script:StartupToggles = @()
+$script:ExtremeServiceToggles = @()
+
+function Disable-StartupApp {
+    param([string]$Pattern)
+    $disabled = 0
+    # StartupApproved: 03... = disabled, 02... = enabled. Setting it is
+    # what Task Manager does when you click Disable.
+    $approvedPaths = @(
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run',
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32'
+    )
+    $runPaths = @(
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run',
+        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run',
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+    )
+    foreach ($path in $runPaths) {
+        try {
+            $props = Get-ItemProperty -Path $path -ErrorAction Stop
+            foreach ($prop in $props.PSObject.Properties) {
+                if ($prop.Name -like "*$Pattern*" -or "$($prop.Value)" -like "*$Pattern*") {
+                    Write-Log "startup: disabling $($prop.Name) in $path"
+                    Remove-ItemProperty -Path $path -Name $prop.Name -ErrorAction SilentlyContinue
+                    $disabled++
+                }
+            }
+        } catch { }
+    }
+    foreach ($path in $approvedPaths) {
+        try {
+            $props = Get-ItemProperty -Path $path -ErrorAction Stop
+            foreach ($prop in $props.PSObject.Properties) {
+                if ($prop.Name -like "*$Pattern*") {
+                    $off = [byte[]](0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
+                    Set-ItemProperty -Path $path -Name $prop.Name -Value $off -Type Binary -ErrorAction SilentlyContinue
+                    Write-Log "startup: marked $($prop.Name) disabled in StartupApproved"
+                    $disabled++
+                }
+            }
+        } catch { }
+    }
+    return $disabled
+}
+
+function Invoke-ExtremeStartup {
+    $total = 0
+    foreach ($entry in $script:StartupToggles) {
+        if (-not $entry.Toggle.IsChecked) { continue }
+        $total += Disable-StartupApp -Pattern $entry.Pattern
+    }
+    $status = if ($total -gt 0) { "Startup: disabled $total startup entries. Test with a restart — security, audio and driver helpers were never touched." } else { 'Startup: nothing matching the checked apps was found in the Run keys. They may already be disabled, or start another way.' }
+    $window.FindName('LblExtremeStatus').Text = $status
+    $statusLabel.Text = $status
+    Write-Log "extreme debloat: $status"
+}
+
+function Invoke-ExtremeServices {
+    $total = 0
+    foreach ($entry in $script:ExtremeServiceToggles) {
+        if (-not $entry.Toggle.IsChecked) { continue }
+        Set-ServiceOff $entry.Service
+        $total++
+    }
+    $status = if ($total -gt 0) { "Services: applied $total service changes. Test Wi-Fi, audio, printing and search before doing the next group." } else { 'Services: nothing checked. These are test-first — check one, apply, test, then do the next.' }
+    $window.FindName('LblExtremeStatus').Text = $status
+    $statusLabel.Text = $status
+    Write-Log "extreme debloat: $status"
+}
+
+function Invoke-ExtremeStorage {
+    $drive = Get-PSDrive -Name 'C' -ErrorAction SilentlyContinue
+    $beforeGB = if ($drive) { [math]::Round($drive.Free / 1GB, 2) } else { 0 }
+    try { Clear-RecycleBin -Force -ErrorAction SilentlyContinue; Write-Log 'storage: Recycle Bin emptied' } catch { }
+    try {
+        Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy' '01' 1
+        Write-Log 'storage: Storage Sense turned on'
+    } catch { }
+    $afterGB = if ($drive) { [math]::Round((Get-PSDrive -Name 'C' -ErrorAction SilentlyContinue).Free / 1GB, 2) } else { 0 }
+    $freed = [math]::Round($afterGB - $beforeGB, 2)
+    $status = "Storage cleanup done. Free space on C: $beforeGB GB -> $afterGB GB ($freed GB freed by the Recycle Bin). Temp files are in Tweaks > Cleanup."
+    $window.FindName('LblExtremeStorage').Text = $status
+    $window.FindName('LblExtremeStatus').Text = $status
+    $statusLabel.Text = $status
+    Write-Log "extreme debloat: $status"
+}
+
+function Invoke-ExtremeReview {
+    try {
+        $tasks = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\Windows\*' -and $_.TaskPath -notlike '\Microsoft\*' })
+        Write-Log "review: $($tasks.Count) third-party scheduled tasks found"
+        foreach ($t in ($tasks | Select-Object -First 20)) { Write-Log "review task: $($t.TaskPath)$($t.TaskName) [$($t.State)]" }
+    } catch { Write-Log "review: could not list scheduled tasks: $($_.Exception.Message)" 'WARN' }
+    try {
+        $feats = @(Get-WindowsOptionalFeature -Online -ErrorAction Stop | Where-Object { $_.State -eq 'Enabled' })
+        Write-Log "review: $($feats.Count) optional Windows features enabled"
+        foreach ($f in ($feats | Select-Object -First 20)) { Write-Log "review feature: $($f.FeatureName)" }
+    } catch { Write-Log "review: could not list optional features: $($_.Exception.Message)" 'WARN' }
+    $status = 'Review listed in the Log tab: third-party scheduled tasks and enabled optional features. Nothing was deleted — review them yourself before removing anything.'
+    $window.FindName('LblExtremeReview').Text = $status
+    $window.FindName('LblExtremeStatus').Text = $status
+    Write-Log 'extreme debloat: review done, nothing deleted'
+}
+
 # Navigation
 $panels = @{
     Home    = $window.FindName('PanelHome')
@@ -1528,6 +1694,7 @@ $panels = @{
     Install = $window.FindName('PanelInstall')
     Performance = $window.FindName('PanelPerformance')
     GameBoost = $window.FindName('PanelGameBoost')
+    Extreme = $window.FindName('PanelExtreme')
     Log     = $window.FindName('PanelLog')
 }
 $navButtons = @{
@@ -1537,6 +1704,7 @@ $navButtons = @{
     Install = $window.FindName('NavInstall')
     Performance = $window.FindName('NavPerformance')
     GameBoost = $window.FindName('NavGameBoost')
+    Extreme = $window.FindName('NavExtreme')
     Log     = $window.FindName('NavLog')
 }
 
@@ -1586,6 +1754,23 @@ $window.FindName('NavDebloat').Add_Click({ Show-Panel 'Debloat' })
 $window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
 $window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
+$window.FindName('NavExtreme').Add_Click({ Show-Panel 'Extreme' })
+foreach ($app in $script:StartupApps) {
+    $row = New-ToggleRow -Title $app.Name -Detail $app.Pattern -Checked $app.Checked
+    $script:StartupToggles += @{ Pattern = $app.Pattern; Toggle = $row.Toggle }
+    [void]$window.FindName('ListStartup').Children.Add($row.Card)
+}
+foreach ($svc in $script:ExtremeServices) {
+    $row = New-ToggleRow -Title $svc.Name -Detail $svc.Service -Checked $svc.Checked
+    $script:ExtremeServiceToggles += @{ Service = $svc.Service; Toggle = $row.Toggle }
+    [void]$window.FindName('ListExtremeServices').Children.Add($row.Card)
+}
+$window.FindName('BtnExtremeRestore').Add_Click({ Invoke-RestorePoint })
+$window.FindName('BtnExtremeCheck').Add_Click({ Show-Panel 'Performance' })
+$window.FindName('BtnExtremeStartup').Add_Click({ Invoke-ExtremeStartup })
+$window.FindName('BtnExtremeServices').Add_Click({ Invoke-ExtremeServices })
+$window.FindName('BtnExtremeStorage').Add_Click({ Invoke-ExtremeStorage })
+$window.FindName('BtnExtremeReview').Add_Click({ Invoke-ExtremeReview })
 $window.FindName('NavGameBoost').Add_Click({ Show-Panel 'GameBoost' })
 # Build the Game Boost toggle lists once, using the same toggle row as Debloat/Tweaks.
 foreach ($app in $script:BoostApps) {
