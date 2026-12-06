@@ -94,6 +94,11 @@
     collapsible Expanders (Tweaks 13 groups, Privacy 4, Install 8),
     first group open, rest collapsed — collapsed content is skipped
     by WPF layout. Rows still built once, toggles arrays unchanged.
+    v10.4 (2026-12-06) — bigger WIN splash (double size, so it reads
+    clearly on a fullscreen console; normal size under 70 columns so
+    it never wraps) and a crash trap: an exception inside the window
+    now writes its full message, inner error and script stack trace
+    to the log file instead of vanishing with a one-line console error.
     v9 (2026-12-05) — make it feel like a real optimiser. Home
     is now a dashboard: live Free RAM / CPU / processes / C: free
     space, refreshed when you open Home. One-Click Optimise runs
@@ -163,10 +168,24 @@ function Show-WinSlimSplash {
         'W W   W W      I      N    N  N',
         ' W     W     III     N     N N'
     )
-    foreach ($line in $banner) { Write-Host $line -ForegroundColor Magenta }
+    # v10.4: the WIN was tiny on a fullscreen console. Print it double
+    # size — every character doubled, every line twice — so it reads
+    # clearly. Falls back to the normal size on a narrow console (under
+    # 70 columns) so it never wraps.
+    $wideEnough = $true
+    try { $wideEnough = $Host.UI.RawUI.BufferSize.Width -ge 70 } catch { }
+    if ($wideEnough) {
+        foreach ($line in $banner) {
+            $wide = -join ($line.ToCharArray() | ForEach-Object { "$_$_" })
+            Write-Host $wide -ForegroundColor Magenta
+            Write-Host $wide -ForegroundColor Magenta
+        }
+    } else {
+        foreach ($line in $banner) { Write-Host $line -ForegroundColor Magenta }
+    }
     Write-Host '====WinSlim====' -ForegroundColor Magenta
     Write-Host '====Windows Debloat & Tweaks====' -ForegroundColor Magenta
-    Write-Host ("WinSlim v10.3 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
+    Write-Host ("WinSlim v10.4 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
 }
 Show-WinSlimSplash
 
@@ -1945,7 +1964,7 @@ $xaml = @'
     <Border Grid.Column="0" Background="#1E1E2E" Padding="14">
       <StackPanel>
         <TextBlock Text="WinSlim" FontSize="24" FontWeight="Bold" Foreground="White" Margin="4,6,0,0"/>
-        <TextBlock Text="v10.3" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
+        <TextBlock Text="v10.4" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
         <TextBlock x:Name="LblOs" Text="Windows" FontSize="12" Foreground="#9A9AB0" Margin="4,2,0,20"/>
         <Button x:Name="NavHome" Style="{StaticResource NavButton}" Content="Home"/>
         <Button x:Name="NavDebloat" Style="{StaticResource NavButton}" Content="Debloat"/>
@@ -4322,5 +4341,31 @@ Update-HomeCounts
 Update-UndoButton
 Update-DiscordStats
 Update-UpdatesStatus
-[void]$window.ShowDialog()
+try {
+    [void]$window.ShowDialog()
+} catch {
+    # v10.4: a crash inside the window used to vanish leaving only a
+    # one-line console error, which never says which property or line
+    # failed. Save the full details to the log file so the exact cause
+    # can be found and fixed.
+    $err = $_
+    try {
+        # Walk the whole inner-exception chain: depending on how the
+        # error surfaces, the property error can sit one or two levels
+        # deep, and the first message alone never names the property.
+        $msgs = @()
+        $ex = $err.Exception
+        while ($null -ne $ex) {
+            $msgs += $ex.Message
+            $ex = $ex.InnerException
+        }
+        $detail = @(
+            "WinSlim crashed: $($msgs -join ' | ')"
+            "Script stack: $($err.ScriptStackTrace)"
+        ) -join "`r`n"
+        Add-Content -Path $script:LogFile -Value $detail -ErrorAction SilentlyContinue
+        Write-Host "WinSlim crashed — details saved to $($script:LogFile)" -ForegroundColor Red
+        if ($msgs.Count -gt 1) { Write-Host "Inner error: $($msgs[1])" -ForegroundColor Red }
+    } catch { }
+}
 Write-Log 'WinSlim closed'
