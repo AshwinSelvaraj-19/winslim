@@ -99,6 +99,19 @@
     it never wraps) and a crash trap: an exception inside the window
     now writes its full message, inner error and script stack trace
     to the log file instead of vanishing with a one-line console error.
+    v10.5 (2026-12-06) — the trap caught the v10.4 crash: a 'Count'
+    property error on a timer tick (13:47:47, right after the After
+    snapshot, PerfTimer running). The 1s/2s ticks (Performance,
+    Hardware, Real-Time Boost, Auto Boost) are now wrapped so one bad
+    sample logs its exact line and retries instead of killing the
+    tool, and the trap also records the error's line number. Plus
+    three real bugs from her 13:38 run's log: net-throttle wrote
+    [uint32]4294967295 which the DWord kind cannot convert (now -1,
+    same 0xFFFFFFFF bits); win10-faster's Copy/Move To used
+    Set-ItemProperty -Name '' which binding rejects (now the .NET
+    API, where an empty name means the default value); widgets-off's
+    TaskbarDa write was refused by the provider (Set-RegValue now
+    retries once via .NET on UnauthorizedAccessException).
     v9 (2026-12-05) — make it feel like a real optimiser. Home
     is now a dashboard: live Free RAM / CPU / processes / C: free
     space, refreshed when you open Home. One-Click Optimise runs
@@ -185,7 +198,7 @@ function Show-WinSlimSplash {
     }
     Write-Host '====WinSlim====' -ForegroundColor Magenta
     Write-Host '====Windows Debloat & Tweaks====' -ForegroundColor Magenta
-    Write-Host ("WinSlim v10.4 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
+    Write-Host ("WinSlim v10.5 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
 }
 Show-WinSlimSplash
 
@@ -637,17 +650,32 @@ function Set-RegValue {
     param([string]$Path, [string]$Name, [object]$Value, [string]$Type = 'DWord')
     Backup-RegValue -Path $Path -Name $Name
     if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
-    Set-ItemProperty -Path $Path -Name $Name -Value $Value -Type $Type -Force
+    try {
+        Set-ItemProperty -Path $Path -Name $Name -Value $Value -Type $Type -Force
+    } catch [System.UnauthorizedAccessException] {
+        # v10.5: the registry provider sometimes cannot write a value the
+        # .NET API can (different key-open flags) — her PC refused the
+        # Widgets TaskbarDa write this way. Retry once via .NET; if that
+        # fails too, the caller's per-tweak handler logs the WARN.
+        $netPath = $Path -replace '^HKCU:\\', 'HKEY_CURRENT_USER\' -replace '^HKLM:\\', 'HKEY_LOCAL_MACHINE\' -replace '^HKCR:\\', 'HKEY_CLASSES_ROOT\'
+        $kind = [Microsoft.Win32.RegistryValueKind]$Type
+        $v = if ($kind -eq [Microsoft.Win32.RegistryValueKind]::DWord -and $Value -is [string]) { [int]$Value } else { $Value }
+        [Microsoft.Win32.Registry]::SetValue($netPath, $Name, $v, $kind)
+    }
 }
 
 function Set-RegDefaultValue {
     # Set a registry key's (Default) value. Set-ItemProperty -Name '(Default)'
     # creates a literal value named '(Default)' instead of the default value,
-    # so use the empty name, which is the real default value.
+    # and -Name '' is rejected by its parameter binding ("Cannot bind argument
+    # to parameter 'Name' because it is an empty string") — that is why the
+    # Copy/Move To menu entries never landed on her PC. The .NET API takes
+    # an empty name to mean the default value, so the write goes that way.
     param([string]$Path, [string]$Value)
     Backup-RegDefaultValue -Path $Path
     if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
-    Set-ItemProperty -Path $Path -Name '' -Value $Value -Type String -Force
+    $netPath = $Path -replace '^HKCR:\\', 'HKEY_CLASSES_ROOT\' -replace '^HKCU:\\', 'HKEY_CURRENT_USER\' -replace '^HKLM:\\', 'HKEY_LOCAL_MACHINE\'
+    [Microsoft.Win32.Registry]::SetValue($netPath, '', $Value, [Microsoft.Win32.RegistryValueKind]::String)
 }
 
 function Assert-ExitCode {
@@ -824,11 +852,14 @@ function Apply-Tweak {
         'net-throttle' {
             # Set-ItemProperty cannot write a DWORD above 0x7FFFFFFF, so this
             # one value goes through the .NET registry API instead.
+            # v10.5: [uint32]4294967295 cannot convert to the DWord kind
+            # (it only accepts Int32) — that is why this failed on her PC.
+            # -1 stores as the same 32 bits, 0xFFFFFFFF = no throttling.
             Backup-RegValue 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' 'NetworkThrottlingIndex'
             [Microsoft.Win32.Registry]::SetValue(
                 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile',
                 'NetworkThrottlingIndex',
-                [uint32]4294967295,
+                -1,
                 [Microsoft.Win32.RegistryValueKind]::DWord)
             Write-Log 'network throttling disabled (NetworkThrottlingIndex = max)'
         }
@@ -1964,7 +1995,7 @@ $xaml = @'
     <Border Grid.Column="0" Background="#1E1E2E" Padding="14">
       <StackPanel>
         <TextBlock Text="WinSlim" FontSize="24" FontWeight="Bold" Foreground="White" Margin="4,6,0,0"/>
-        <TextBlock Text="v10.4" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
+        <TextBlock Text="v10.5" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
         <TextBlock x:Name="LblOs" Text="Windows" FontSize="12" Foreground="#9A9AB0" Margin="4,2,0,20"/>
         <Button x:Name="NavHome" Style="{StaticResource NavButton}" Content="Home"/>
         <Button x:Name="NavDebloat" Style="{StaticResource NavButton}" Content="Debloat"/>
@@ -2855,6 +2886,11 @@ function Update-PerfGraph {
 }
 
 function Invoke-PerfTick {
+    # v10.5: this runs on a 1s timer — one bad sample used to kill the
+    # whole tool (her v10.3/v10.4 crash, a 'Count' property error on a
+    # timer tick). A failed tick now logs its exact line and retries
+    # next second instead of crashing.
+    try {
     $s = Get-PerfSample
     foreach ($k in @('CPU', 'RAM', 'GPU', 'Disk')) {
         [void]$script:PerfSamples[$k].Add($s[$k])
@@ -2869,6 +2905,9 @@ function Invoke-PerfTick {
     Update-PerfGraph -Canvas $window.FindName('CanvasRAM') -Samples $script:PerfSamples.RAM -Color '#00F7FF'
     Update-PerfGraph -Canvas $window.FindName('CanvasGPU') -Samples $script:PerfSamples.GPU -Color '#22C55E'
     Update-PerfGraph -Canvas $window.FindName('CanvasDisk') -Samples $script:PerfSamples.Disk -Color '#F59E0B'
+    } catch {
+        Write-Log "performance tick failed (retrying next second): $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)" 'WARN'
+    }
 }
 
 function New-PerfSnapshot {
@@ -3302,6 +3341,9 @@ function Get-HardwareSample {
 }
 
 function Update-HardwareLabels {
+    # v10.5: same timer protection as Invoke-PerfTick — a bad sample
+    # logs its line and retries instead of killing the tool.
+    try {
     $h = Get-HardwareSample
     $window.FindName('LblHwCPU').Text = "CPU: $($h.CPU)% | RAM: $($h.RAM)% used, $($h.FreeRAMGB) GB free"
     $window.FindName('LblHwGPU').Text = "GPU: $($h.GPUUtil) utilisation"
@@ -3310,6 +3352,9 @@ function Update-HardwareLabels {
     $window.FindName('LblHwSSD').Text = "SSD: $($h.SSD)"
     $window.FindName('LblHwBattery').Text = "Battery: $($h.Battery)"
     Write-Log "hardware: CPU $($h.CPU)% GPU $($h.GPUUtil) CPU temp $($h.CPUTemp) GPU temp $($h.GPUTemp) VRAM $($h.VRAMUsed)/$($h.VRAMTotal) SSD $($h.SSD)"
+    } catch {
+        Write-Log "hardware tick failed (retrying): $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)" 'WARN'
+    }
 }
 
 function Find-InstalledGames {
@@ -3398,6 +3443,9 @@ function Start-AutoBoost {
         $script:AutoBoostTimer = New-Object System.Windows.Threading.DispatcherTimer
         $script:AutoBoostTimer.Interval = [System.TimeSpan]::FromSeconds(2)
         $script:AutoBoostTimer.Add_Tick({
+            # v10.5: timer protection — a bad tick logs its line and
+            # retries instead of killing the tool (see Invoke-PerfTick).
+            try {
             $boostNames = @($script:BoostToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Process })
             foreach ($name in $boostNames) {
                 foreach ($proc in (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
@@ -3418,6 +3466,9 @@ function Start-AutoBoost {
                         $window.FindName('LblBoostAuto').Text = "Auto Boost is on. Boosted $name just now — Restore puts it back."
                     } catch { }
                 }
+            }
+            } catch {
+                Write-Log "auto boost tick failed (retrying): $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)" 'WARN'
             }
         })
     }
@@ -3633,6 +3684,9 @@ function Start-RealTimeBoost {
 }
 
 function Invoke-RTBoostTick {
+    # v10.5: timer protection — a bad tick logs its line and retries
+    # instead of killing the tool (see Invoke-PerfTick).
+    try {
     if (-not $script:RTBoost.Active) { return }
     $names = Get-RTBoostGameNames
     $running = @()
@@ -3670,6 +3724,9 @@ function Invoke-RTBoostTick {
     $mins = [math]::Floor(((Get-Date) - $script:RTBoost.StartedAt).TotalMinutes)
     $remainMin = (($ticksPerTrim - ($script:RTBoost.TickCount % $ticksPerTrim)) * 2 / 60).ToString('0.0')
     Update-RTBoostUI "Real-Time Boost is ON ($mins min) — watching $($names -join ', '), $($running.Count) game process(es) at High. Next standby clear in $remainMin min."
+    } catch {
+        Write-Log "real-time boost tick failed (retrying): $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)" 'WARN'
+    }
 }
 
 function Stop-RealTimeBoost {
@@ -4359,9 +4416,12 @@ try {
             $msgs += $ex.Message
             $ex = $ex.InnerException
         }
+        $inv = $err.InvocationInfo
+        $errLine = if ($null -ne $inv) { "line $($inv.ScriptLineNumber): $($inv.Line)" } else { 'line unknown' }
         $detail = @(
             "WinSlim crashed: $($msgs -join ' | ')"
             "Script stack: $($err.ScriptStackTrace)"
+            "Error at $errLine"
         ) -join "`r`n"
         Add-Content -Path $script:LogFile -Value $detail -ErrorAction SilentlyContinue
         Write-Host "WinSlim crashed — details saved to $($script:LogFile)" -ForegroundColor Red
