@@ -112,6 +112,13 @@
     API, where an empty name means the default value); widgets-off's
     TaskbarDa write was refused by the provider (Set-RegValue now
     retries once via .NET on UnauthorizedAccessException).
+    v10.6 (2026-12-06) — Game Boost click crashed: PowerShell unrolls
+    a function's returned array, so Find-InstalledGames finding 0
+    games came back as $null and .Count on $null killed the tool
+    before the "not detected" placeholder could show. Build-GameBoost-
+    Lists now forces a real array with @(), and Get-RTBoostGameNames
+    returns its array with a leading comma, so Start Real-Time Boost
+    and Preview no longer crash with no game checked either.
     v9 (2026-12-05) — make it feel like a real optimiser. Home
     is now a dashboard: live Free RAM / CPU / processes / C: free
     space, refreshed when you open Home. One-Click Optimise runs
@@ -198,7 +205,7 @@ function Show-WinSlimSplash {
     }
     Write-Host '====WinSlim====' -ForegroundColor Magenta
     Write-Host '====Windows Debloat & Tweaks====' -ForegroundColor Magenta
-    Write-Host ("WinSlim v10.5 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
+    Write-Host ("WinSlim v10.6 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
 }
 Show-WinSlimSplash
 
@@ -1995,7 +2002,7 @@ $xaml = @'
     <Border Grid.Column="0" Background="#1E1E2E" Padding="14">
       <StackPanel>
         <TextBlock Text="WinSlim" FontSize="24" FontWeight="Bold" Foreground="White" Margin="4,6,0,0"/>
-        <TextBlock Text="v10.5" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
+        <TextBlock Text="v10.6" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
         <TextBlock x:Name="LblOs" Text="Windows" FontSize="12" Foreground="#9A9AB0" Margin="4,2,0,20"/>
         <Button x:Name="NavHome" Style="{StaticResource NavButton}" Content="Home"/>
         <Button x:Name="NavDebloat" Style="{StaticResource NavButton}" Content="Debloat"/>
@@ -2777,7 +2784,13 @@ function Build-GameBoostLists {
     $script:ListsBuilt.GameBoost = $true
     # Game detection runs here, not at startup, so a slow Steam / Epic
     # scan never delays the window opening.
-    $script:GameList = Find-InstalledGames
+    # v10.6: Find-InstalledGames returns an array, but PowerShell unrolls
+    # it on return — 0 games found becomes $null, and .Count on $null
+    # crashes the whole tool (that is what happened when she clicked
+    # Game Boost: no game was detected, so the "not detected" placeholder
+    # below never got reached). The @() forces a real array, empty when
+    # nothing is found, so the placeholder shows instead of a crash.
+    $script:GameList = @(Find-InstalledGames)
     if ($script:GameList.Count -eq 0) {
         $script:GameList = @(@{ Name = 'Free Fire Max (MSI App Player / BlueStacks) — not detected, start it once to detect'; Exe = 'HD-Player'; Path = '' })
     }
@@ -3598,8 +3611,13 @@ $script:RTBoost = @{
 }
 
 function Get-RTBoostGameNames {
-    if ($script:BoostToggles.Count -eq 0) { return @() }
-    return @($script:BoostToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Process })
+    # v10.6: same unrolling bug as Find-InstalledGames — a bare
+    # `return @()` becomes $null, and the callers (Start Real-Time
+    # Boost, Preview) read .Count, so starting with no game checked
+    # would crash. The leading comma returns the array itself, so
+    # callers always get an array (possibly empty).
+    $names = @($script:BoostToggles | Where-Object { $_.Toggle.IsChecked } | ForEach-Object { $_.Process })
+    return , $names
 }
 
 function Get-RTBoostIntervalMin {
