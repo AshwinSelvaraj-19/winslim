@@ -88,6 +88,12 @@
     grouped by area (app permissions, Windows, sync, Edge). Same Ids,
     same registry keys, same defaults — a move only, nothing new.
     Tweaks is back to 71 entries; Privacy has 57. Built on v10.1 Merged.
+    v10.3 (2026-12-06) — tab switching was slow on first open AND on
+    every revisit: each big list laid out all its rows on every switch
+    (71 Tweaks rows = ~500 visuals). Lists are now grouped under
+    collapsible Expanders (Tweaks 13 groups, Privacy 4, Install 8),
+    first group open, rest collapsed — collapsed content is skipped
+    by WPF layout. Rows still built once, toggles arrays unchanged.
     v9 (2026-12-05) — make it feel like a real optimiser. Home
     is now a dashboard: live Free RAM / CPU / processes / C: free
     space, refreshed when you open Home. One-Click Optimise runs
@@ -160,7 +166,7 @@ function Show-WinSlimSplash {
     foreach ($line in $banner) { Write-Host $line -ForegroundColor Magenta }
     Write-Host '====WinSlim====' -ForegroundColor Magenta
     Write-Host '====Windows Debloat & Tweaks====' -ForegroundColor Magenta
-    Write-Host ("WinSlim v10.2 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
+    Write-Host ("WinSlim v10.3 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
 }
 Show-WinSlimSplash
 
@@ -1939,7 +1945,7 @@ $xaml = @'
     <Border Grid.Column="0" Background="#1E1E2E" Padding="14">
       <StackPanel>
         <TextBlock Text="WinSlim" FontSize="24" FontWeight="Bold" Foreground="White" Margin="4,6,0,0"/>
-        <TextBlock Text="v10.2" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
+        <TextBlock Text="v10.3" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
         <TextBlock x:Name="LblOs" Text="Windows" FontSize="12" Foreground="#9A9AB0" Margin="4,2,0,20"/>
         <Button x:Name="NavHome" Style="{StaticResource NavButton}" Content="Home"/>
         <Button x:Name="NavDebloat" Style="{StaticResource NavButton}" Content="Debloat"/>
@@ -2530,6 +2536,29 @@ function New-InstallSectionHeader {
     $header.Margin = New-Object System.Windows.Thickness(2, 10, 0, 6)
     return $header
 }
+
+function New-GroupExpander {
+    # One collapsible group for a list page. Collapsed Expander content is
+    # skipped by WPF layout, so only the open group's rows are laid out on
+    # each tab switch — that is what makes switching fast with 71 rows.
+    # No animations, no effects: the point is less work per switch.
+    param([string]$Title, [int]$Count, [bool]$Expanded)
+    $exp = New-Object System.Windows.Controls.Expander
+    $exp.Foreground = Convert-Brush '#EDEDF2'
+    $exp.Background = Convert-Brush 'Transparent'
+    $exp.BorderThickness = New-Object System.Windows.Thickness(0)
+    $exp.Margin = New-Object System.Windows.Thickness(0, 0, 0, 8)
+    $exp.IsExpanded = $Expanded
+    $header = New-Object System.Windows.Controls.TextBlock
+    $header.Text = "$Title ($Count)"
+    $header.Foreground = Convert-Brush '#A78BFA'
+    $header.FontSize = 14
+    $header.FontWeight = 'SemiBold'
+    $exp.Header = $header
+    $content = New-Object System.Windows.Controls.StackPanel
+    $exp.Content = $content
+    return @{ Expander = $exp; Content = $content }
+}
 $script:DebloatToggles = @()
 $script:TweakToggles = @()
 $script:PrivacyToggles = @()
@@ -2577,12 +2606,39 @@ function Build-TweaksList {
     if ($script:ListsBuilt.Tweaks) { return }
     $script:ListsBuilt.Tweaks = $true
     $listTweaks = $window.FindName('ListTweaks')
+    # Group by the category prefix in each name (General = no prefix).
+    # Single data-order walk: each row goes to its group's Expander, but
+    # $script:TweakToggles is appended in data order, so it stays
+    # index-aligned with $script:Tweaks — the Run/Preview handlers rely
+    # on that, so a group must never reorder the toggles array. (Three
+    # prefixes are not contiguous in the data — Power, Network and System
+    # each have a straggler appended at the end by the v3.1 PR — which is
+    # why the rows are grouped by walk, not by collecting per group.)
+    $groupOf = @()
+    $counts = @{}
     foreach ($t in $script:Tweaks) {
-        $row = New-ToggleRow -Title $t.Name -Detail '' -Checked $t.Checked
+        $g = 'General'
+        if ($t.Name -match '^([A-Za-z ]+): ') { $g = $Matches[1] }
+        $groupOf += $g
+        if ($counts.ContainsKey($g)) { $counts[$g]++ } else { $counts[$g] = 1 }
+    }
+    $expanders = [ordered]@{}
+    $first = $true
+    for ($i = 0; $i -lt $script:Tweaks.Count; $i++) {
+        $t = $script:Tweaks[$i]
+        $g = $groupOf[$i]
+        if (-not $expanders.Contains($g)) {
+            $expanders[$g] = New-GroupExpander -Title $g -Count $counts[$g] -Expanded $first
+            $first = $false
+            [void]$listTweaks.Children.Add($expanders[$g].Expander)
+        }
+        $title = $t.Name
+        if ($g -ne 'General' -and $title.StartsWith($g + ': ')) { $title = $title.Substring($g.Length + 2) }
+        $row = New-ToggleRow -Title $title -Detail '' -Checked $t.Checked
         $row.Toggle.Add_Checked({ Update-HomeCounts })
         $row.Toggle.Add_Unchecked({ Update-HomeCounts })
         $script:TweakToggles += $row.Toggle
-        [void]$listTweaks.Children.Add($row.Card)
+        [void]$expanders[$g].Content.Children.Add($row.Card)
     }
 }
 
@@ -2596,15 +2652,34 @@ function Build-PrivacyList {
         'sync-off'          = 'Sync'
         'edge-tracking-off' = 'Edge'
     }
+    # Single data-order walk (see Build-TweaksList): the rows go to their
+    # group's Expander, but $script:PrivacyToggles is appended in data
+    # order, so it stays index-aligned with $script:PrivacyTweaks.
+    $groupOf = @()
+    $counts = @{}
+    $current = $null
     foreach ($t in $script:PrivacyTweaks) {
-        if ($privacyHeaders.ContainsKey($t.Id)) {
-            [void]$listPrivacy.Children.Add((New-InstallSectionHeader -Title $privacyHeaders[$t.Id]))
+        if ($privacyHeaders.ContainsKey($t.Id)) { $current = $privacyHeaders[$t.Id] }
+        $groupOf += $current
+        if ($counts.ContainsKey($current)) { $counts[$current]++ } else { $counts[$current] = 1 }
+    }
+    $expanders = [ordered]@{}
+    $first = $true
+    for ($i = 0; $i -lt $script:PrivacyTweaks.Count; $i++) {
+        $t = $script:PrivacyTweaks[$i]
+        $g = $groupOf[$i]
+        if (-not $expanders.Contains($g)) {
+            $expanders[$g] = New-GroupExpander -Title $g -Count $counts[$g] -Expanded $first
+            $first = $false
+            [void]$listPrivacy.Children.Add($expanders[$g].Expander)
         }
-        $row = New-ToggleRow -Title $t.Name -Detail '' -Checked $t.Checked
+        $title = $t.Name
+        if ($title.StartsWith($g + ': ')) { $title = $title.Substring($g.Length + 2) }
+        $row = New-ToggleRow -Title $title -Detail '' -Checked $t.Checked
         $row.Toggle.Add_Checked({ Update-HomeCounts })
         $row.Toggle.Add_Unchecked({ Update-HomeCounts })
         $script:PrivacyToggles += $row.Toggle
-        [void]$listPrivacy.Children.Add($row.Card)
+        [void]$expanders[$g].Content.Children.Add($row.Card)
     }
 }
 
@@ -2612,17 +2687,27 @@ function Build-InstallList {
     if ($script:ListsBuilt.Install) { return }
     $script:ListsBuilt.Install = $true
     $listInstall = $window.FindName('ListInstall')
-    $currentCategory = $null
+    # Single data-order walk (see Build-TweaksList): the rows go to their
+    # category's Expander, but $script:InstallToggles is appended in data
+    # order, so it stays index-aligned with $script:InstallApps.
+    $counts = @{}
     foreach ($a in $script:InstallApps) {
-        if ($a.Category -ne $currentCategory) {
-            $currentCategory = $a.Category
-            [void]$listInstall.Children.Add((New-InstallSectionHeader -Title $currentCategory))
+        if ($counts.ContainsKey($a.Category)) { $counts[$a.Category]++ } else { $counts[$a.Category] = 1 }
+    }
+    $expanders = [ordered]@{}
+    $first = $true
+    foreach ($a in $script:InstallApps) {
+        $g = $a.Category
+        if (-not $expanders.Contains($g)) {
+            $expanders[$g] = New-GroupExpander -Title $g -Count $counts[$g] -Expanded $first
+            $first = $false
+            [void]$listInstall.Children.Add($expanders[$g].Expander)
         }
         $row = New-ToggleRow -Title $a.Name -Detail $a.WingetId -Checked $a.Checked
         $row.Toggle.Add_Checked({ Update-HomeCounts })
         $row.Toggle.Add_Unchecked({ Update-HomeCounts })
         $script:InstallToggles += $row.Toggle
-        [void]$listInstall.Children.Add($row.Card)
+        [void]$expanders[$g].Content.Children.Add($row.Card)
     }
 }
 
