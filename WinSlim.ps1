@@ -83,6 +83,11 @@
     v7.1 crash fix. No feature from either side was removed; where both
     sides defined the same Performance / Game Boost / Extreme function,
     the v10 (fixed) copy is kept.
+    v10.2 (2026-12-06) — the 57 O&O-style Privacy settings moved out of
+    the Tweaks tab into their own Privacy tab (sidebar, after Tweaks),
+    grouped by area (app permissions, Windows, sync, Edge). Same Ids,
+    same registry keys, same defaults — a move only, nothing new.
+    Tweaks is back to 71 entries; Privacy has 57. Built on v10.1 Merged.
     v9 (2026-12-05) — make it feel like a real optimiser. Home
     is now a dashboard: live Free RAM / CPU / processes / C: free
     space, refreshed when you open Home. One-Click Optimise runs
@@ -110,6 +115,7 @@
     Tabs:
       Debloat — remove preinstalled bloatware apps (safe list pre-checked)
       Tweaks  — disable telemetry, ads, background apps, and more
+      Privacy — app permissions, Windows, sync & Edge (O&O-style)
       Install — install common apps with winget
       Discord — trim Discord's RAM use (HWA off, cache clear, no autostart)
       Updates — Windows Update profiles (Recommended / Default / Disable)
@@ -154,7 +160,7 @@ function Show-WinSlimSplash {
     foreach ($line in $banner) { Write-Host $line -ForegroundColor Magenta }
     Write-Host '====WinSlim====' -ForegroundColor Magenta
     Write-Host '====Windows Debloat & Tweaks====' -ForegroundColor Magenta
-    Write-Host ("WinSlim v7.1 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
+    Write-Host ("WinSlim v10.2 on PowerShell {0} — starting the interface..." -f $PSVersionTable.PSVersion) -ForegroundColor Gray
 }
 Show-WinSlimSplash
 
@@ -300,67 +306,73 @@ $script:Tweaks = @(
     @{ Id = 'startup-delay';         Name = 'System: Disable 10s startup delay for desktop apps';          Checked = $false }
     @{ Id = 'power-throttling-off';  Name = 'Power: Disable Power Throttling (full speed for background apps)'; Checked = $false }
     @{ Id = 'nagle-off';             Name = 'Network: Disable Nagle algorithm for lower gaming latency';     Checked = $false }
+)
+
+# ---------------- data: privacy (O&O-style) ----------------
+# Moved out of $script:Tweaks in v10.2 — same Ids, same defaults, same
+# behaviour; they just live in their own Privacy tab now.
+$script:PrivacyTweaks = @(
     # --- Privacy fold-in (v7) — app permissions: one toggle per permission ---
-    @{ Id = 'app-camera-off';       Name = 'Privacy: Disable app access to camera';                    Checked = $false }
-    @{ Id = 'app-mic-off';          Name = 'Privacy: Disable app access to microphone';                Checked = $false }
-    @{ Id = 'app-contacts-off';     Name = 'Privacy: Disable app access to contacts';                  Checked = $false }
-    @{ Id = 'app-calendar-off';     Name = 'Privacy: Disable app access to calendar';                  Checked = $false }
-    @{ Id = 'app-phonecalls-off';   Name = 'Privacy: Disable app access to phone calls';               Checked = $false }
-    @{ Id = 'app-callhistory-off';  Name = 'Privacy: Disable app access to call history';              Checked = $false }
-    @{ Id = 'app-email-off';        Name = 'Privacy: Disable app access to email';                      Checked = $false }
-    @{ Id = 'app-tasks-off';        Name = 'Privacy: Disable app access to tasks';                      Checked = $false }
-    @{ Id = 'app-messages-off';     Name = 'Privacy: Disable app access to messages';                  Checked = $false }
-    @{ Id = 'app-notif-access-off'; Name = 'Privacy: Disable app access to notifications';             Checked = $false }
-    @{ Id = 'app-accountinfo-off';  Name = 'Privacy: Disable app access to account info';              Checked = $false }
-    @{ Id = 'app-diagnostics-off';  Name = 'Privacy: Disable app access to diagnostics info';          Checked = $false }
-    @{ Id = 'app-documents-off';    Name = 'Privacy: Disable app access to documents';                 Checked = $false }
-    @{ Id = 'app-images-off';       Name = 'Privacy: Disable app access to pictures';                  Checked = $false }
-    @{ Id = 'app-videos-off';       Name = 'Privacy: Disable app access to videos';                    Checked = $false }
-    @{ Id = 'app-motion-off';       Name = 'Privacy: Disable app access to motion data';               Checked = $false }
-    @{ Id = 'app-radios-off';       Name = 'Privacy: Disable app access to radios (Wi-Fi/Bluetooth)';  Checked = $false }
+    @{ Id = 'app-camera-off';       Name = 'Disable app access to camera';                    Checked = $false }
+    @{ Id = 'app-mic-off';          Name = 'Disable app access to microphone';                Checked = $false }
+    @{ Id = 'app-contacts-off';     Name = 'Disable app access to contacts';                  Checked = $false }
+    @{ Id = 'app-calendar-off';     Name = 'Disable app access to calendar';                  Checked = $false }
+    @{ Id = 'app-phonecalls-off';   Name = 'Disable app access to phone calls';               Checked = $false }
+    @{ Id = 'app-callhistory-off';  Name = 'Disable app access to call history';              Checked = $false }
+    @{ Id = 'app-email-off';        Name = 'Disable app access to email';                      Checked = $false }
+    @{ Id = 'app-tasks-off';        Name = 'Disable app access to tasks';                      Checked = $false }
+    @{ Id = 'app-messages-off';     Name = 'Disable app access to messages';                  Checked = $false }
+    @{ Id = 'app-notif-access-off'; Name = 'Disable app access to notifications';             Checked = $false }
+    @{ Id = 'app-accountinfo-off';  Name = 'Disable app access to account info';              Checked = $false }
+    @{ Id = 'app-diagnostics-off';  Name = 'Disable app access to diagnostics info';          Checked = $false }
+    @{ Id = 'app-documents-off';    Name = 'Disable app access to documents';                 Checked = $false }
+    @{ Id = 'app-images-off';       Name = 'Disable app access to pictures';                  Checked = $false }
+    @{ Id = 'app-videos-off';       Name = 'Disable app access to videos';                    Checked = $false }
+    @{ Id = 'app-motion-off';       Name = 'Disable app access to motion data';               Checked = $false }
+    @{ Id = 'app-radios-off';       Name = 'Disable app access to radios (Wi-Fi/Bluetooth)';  Checked = $false }
     # --- Privacy fold-in (v7) — Windows lock screen, search, tips, sync ---
-    @{ Id = 'spotlight-off';        Name = 'Privacy: Disable Windows Spotlight & lock screen fun facts';  Checked = $true  }
-    @{ Id = 'lockscreen-notif-off'; Name = 'Privacy: Disable notifications on lock screen';               Checked = $true  }
-    @{ Id = 'cloud-search-off';     Name = 'Privacy: Disable cloud content search (Microsoft + work/school accounts)'; Checked = $true }
-    @{ Id = 'search-history-off';   Name = 'Privacy: Disable device search history';                      Checked = $true  }
-    @{ Id = 'meetnow-off';          Name = 'Privacy: Disable Meet Now icon in taskbar (Windows 10)';      Checked = $true  }
-    @{ Id = 'people-off';           Name = 'Privacy: Disable People icon in taskbar (Windows 10)';        Checked = $true  }
-    @{ Id = 'tips-off';             Name = 'Privacy: Disable tips, tricks & suggestions (Start, Settings, setup)'; Checked = $true }
-    @{ Id = 'toast-off';            Name = 'Privacy: Disable app notifications (banners)';                Checked = $false }
-    @{ Id = 'text-suggest-off';     Name = 'Privacy: Disable text suggestions on software keyboard';      Checked = $false }
-    @{ Id = 'lang-list-off';        Name = 'Privacy: Stop websites accessing your language list';         Checked = $false }
-    @{ Id = 'wmp-diag-off';         Name = 'Privacy: Disable Windows Media Player diagnostics';           Checked = $true  }
-    @{ Id = 'trackprogs-off';       Name = 'Privacy: Stop Windows tracking app launches';                 Checked = $true  }
-    @{ Id = 'delivery-opt-off';     Name = 'Privacy: Disable Delivery Optimization (no P2P update sharing)'; Checked = $true }
-    @{ Id = 'voice-lock-off';       Name = 'Privacy: Disable voice activation above lock screen';         Checked = $false }
-    @{ Id = 'store-search-off';     Name = 'Privacy: Disable Store & web suggestions in Start search';    Checked = $true  }
+    @{ Id = 'spotlight-off';        Name = 'Disable Windows Spotlight & lock screen fun facts';  Checked = $true  }
+    @{ Id = 'lockscreen-notif-off'; Name = 'Disable notifications on lock screen';               Checked = $true  }
+    @{ Id = 'cloud-search-off';     Name = 'Disable cloud content search (Microsoft + work/school accounts)'; Checked = $true }
+    @{ Id = 'search-history-off';   Name = 'Disable device search history';                      Checked = $true  }
+    @{ Id = 'meetnow-off';          Name = 'Disable Meet Now icon in taskbar (Windows 10)';      Checked = $true  }
+    @{ Id = 'people-off';           Name = 'Disable People icon in taskbar (Windows 10)';        Checked = $true  }
+    @{ Id = 'tips-off';             Name = 'Disable tips, tricks & suggestions (Start, Settings, setup)'; Checked = $true }
+    @{ Id = 'toast-off';            Name = 'Disable app notifications (banners)';                Checked = $false }
+    @{ Id = 'text-suggest-off';     Name = 'Disable text suggestions on software keyboard';      Checked = $false }
+    @{ Id = 'lang-list-off';        Name = 'Stop websites accessing your language list';         Checked = $false }
+    @{ Id = 'wmp-diag-off';         Name = 'Disable Windows Media Player diagnostics';           Checked = $true  }
+    @{ Id = 'trackprogs-off';       Name = 'Stop Windows tracking app launches';                 Checked = $true  }
+    @{ Id = 'delivery-opt-off';     Name = 'Disable Delivery Optimization (no P2P update sharing)'; Checked = $true }
+    @{ Id = 'voice-lock-off';       Name = 'Disable voice activation above lock screen';         Checked = $false }
+    @{ Id = 'store-search-off';     Name = 'Disable Store & web suggestions in Start search';    Checked = $true  }
     # --- Privacy fold-in (v7) — sync ---
-    @{ Id = 'sync-off';             Name = 'Privacy: Disable sync of all settings';                       Checked = $true  }
-    @{ Id = 'sync-design-off';      Name = 'Privacy: Disable sync of design (theme) settings';            Checked = $true  }
-    @{ Id = 'sync-browser-off';     Name = 'Privacy: Disable sync of browser settings';                   Checked = $true  }
-    @{ Id = 'sync-credentials-off'; Name = 'Privacy: Disable sync of credentials (passwords)';            Checked = $true  }
-    @{ Id = 'sync-language-off';    Name = 'Privacy: Disable sync of language settings';                  Checked = $true  }
+    @{ Id = 'sync-off';             Name = 'Disable sync of all settings';                       Checked = $true  }
+    @{ Id = 'sync-design-off';      Name = 'Disable sync of design (theme) settings';            Checked = $true  }
+    @{ Id = 'sync-browser-off';     Name = 'Disable sync of browser settings';                   Checked = $true  }
+    @{ Id = 'sync-credentials-off'; Name = 'Disable sync of credentials (passwords)';            Checked = $true  }
+    @{ Id = 'sync-language-off';    Name = 'Disable sync of language settings';                  Checked = $true  }
     # --- Privacy fold-in (v7) — Edge ---
-    @{ Id = 'edge-tracking-off';       Name = 'Privacy: Edge: Strict tracking prevention (may break parts of some sites)'; Checked = $false }
-    @{ Id = 'edge-prediction-off';     Name = 'Privacy: Edge: Disable page prediction (preload)';                    Checked = $true  }
-    @{ Id = 'edge-search-suggest-off'; Name = 'Privacy: Edge: Disable search & website suggestions';                Checked = $true  }
-    @{ Id = 'edge-autofill-address-off'; Name = 'Privacy: Edge: Disable address autofill (form suggestions)';       Checked = $true  }
-    @{ Id = 'edge-autofill-cc-off';    Name = 'Privacy: Edge: Disable credit-card autofill';                        Checked = $true  }
-    @{ Id = 'edge-shopping-off';       Name = 'Privacy: Edge: Disable shopping assistant';                          Checked = $true  }
-    @{ Id = 'edge-bar-off';            Name = 'Privacy: Edge: Disable Edge bar';                                     Checked = $true  }
-    @{ Id = 'edge-sidebar-off';        Name = 'Privacy: Edge: Disable Sidebar';                                     Checked = $true  }
-    @{ Id = 'edge-feedback-off';       Name = 'Privacy: Edge: Disable user feedback in toolbar';                    Checked = $true  }
-    @{ Id = 'edge-firstrun-off';       Name = 'Privacy: Edge: Hide first-run experience & splash screen';            Checked = $true  }
-    @{ Id = 'edge-spotlight-off';      Name = 'Privacy: Edge: Disable spotlight experiences & recommendations';       Checked = $true  }
-    @{ Id = 'edge-ntp-content-off';    Name = 'Privacy: Edge: Disable content on new tab page';                      Checked = $true  }
-    @{ Id = 'edge-ntp-bingchat-off';   Name = 'Privacy: Edge: Disable Bing Chat on new tab page';                    Checked = $true  }
-    @{ Id = 'edge-ai-themes-off';      Name = 'Privacy: Edge: Disable AI-generated themes';                          Checked = $true  }
-    @{ Id = 'edge-ai-apis-off';        Name = 'Privacy: Edge: Disable built-in AI APIs for websites';                Checked = $true  }
-    @{ Id = 'edge-compose-off';        Name = 'Privacy: Edge: Disable inline Compose';                               Checked = $true  }
-    @{ Id = 'edge-copilot-context-off'; Name = 'Privacy: Edge: Disable Copilot access to page context';              Checked = $true  }
-    @{ Id = 'edge-spellcheck-off';     Name = 'Privacy: Edge: Disable enhanced spell checking (cloud Editor)';        Checked = $true  }
-    @{ Id = 'edge-signin-off';         Name = 'Privacy: Edge: Disable automatic sign-in from web to browser';         Checked = $true  }
-    @{ Id = 'edge-defaultbrowser-off'; Name = 'Privacy: Edge: Disable prompts to make Edge the default browser';     Checked = $true  }
+    @{ Id = 'edge-tracking-off';       Name = 'Edge: Strict tracking prevention (may break parts of some sites)'; Checked = $false }
+    @{ Id = 'edge-prediction-off';     Name = 'Edge: Disable page prediction (preload)';                    Checked = $true  }
+    @{ Id = 'edge-search-suggest-off'; Name = 'Edge: Disable search & website suggestions';                Checked = $true  }
+    @{ Id = 'edge-autofill-address-off'; Name = 'Edge: Disable address autofill (form suggestions)';       Checked = $true  }
+    @{ Id = 'edge-autofill-cc-off';    Name = 'Edge: Disable credit-card autofill';                        Checked = $true  }
+    @{ Id = 'edge-shopping-off';       Name = 'Edge: Disable shopping assistant';                          Checked = $true  }
+    @{ Id = 'edge-bar-off';            Name = 'Edge: Disable Edge bar';                                     Checked = $true  }
+    @{ Id = 'edge-sidebar-off';        Name = 'Edge: Disable Sidebar';                                     Checked = $true  }
+    @{ Id = 'edge-feedback-off';       Name = 'Edge: Disable user feedback in toolbar';                    Checked = $true  }
+    @{ Id = 'edge-firstrun-off';       Name = 'Edge: Hide first-run experience & splash screen';            Checked = $true  }
+    @{ Id = 'edge-spotlight-off';      Name = 'Edge: Disable spotlight experiences & recommendations';       Checked = $true  }
+    @{ Id = 'edge-ntp-content-off';    Name = 'Edge: Disable content on new tab page';                      Checked = $true  }
+    @{ Id = 'edge-ntp-bingchat-off';   Name = 'Edge: Disable Bing Chat on new tab page';                    Checked = $true  }
+    @{ Id = 'edge-ai-themes-off';      Name = 'Edge: Disable AI-generated themes';                          Checked = $true  }
+    @{ Id = 'edge-ai-apis-off';        Name = 'Edge: Disable built-in AI APIs for websites';                Checked = $true  }
+    @{ Id = 'edge-compose-off';        Name = 'Edge: Disable inline Compose';                               Checked = $true  }
+    @{ Id = 'edge-copilot-context-off'; Name = 'Edge: Disable Copilot access to page context';              Checked = $true  }
+    @{ Id = 'edge-spellcheck-off';     Name = 'Edge: Disable enhanced spell checking (cloud Editor)';        Checked = $true  }
+    @{ Id = 'edge-signin-off';         Name = 'Edge: Disable automatic sign-in from web to browser';         Checked = $true  }
+    @{ Id = 'edge-defaultbrowser-off'; Name = 'Edge: Disable prompts to make Edge the default browser';     Checked = $true  }
 )
 
 # ---------------- data: apps to install (winget) ----------------
@@ -1927,11 +1939,12 @@ $xaml = @'
     <Border Grid.Column="0" Background="#1E1E2E" Padding="14">
       <StackPanel>
         <TextBlock Text="WinSlim" FontSize="24" FontWeight="Bold" Foreground="White" Margin="4,6,0,0"/>
-        <TextBlock Text="v10.1 Merged" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
+        <TextBlock Text="v10.2" FontSize="12" Foreground="#8B5CF6" FontWeight="SemiBold" Margin="4,0,0,0"/>
         <TextBlock x:Name="LblOs" Text="Windows" FontSize="12" Foreground="#9A9AB0" Margin="4,2,0,20"/>
         <Button x:Name="NavHome" Style="{StaticResource NavButton}" Content="Home"/>
         <Button x:Name="NavDebloat" Style="{StaticResource NavButton}" Content="Debloat"/>
         <Button x:Name="NavTweaks" Style="{StaticResource NavButton}" Content="Tweaks"/>
+        <Button x:Name="NavPrivacy" Style="{StaticResource NavButton}" Content="Privacy"/>
         <Button x:Name="NavInstall" Style="{StaticResource NavButton}" Content="Install"/>
         <Button x:Name="NavDiscord" Style="{StaticResource NavButton}" Content="Discord"/>
         <Button x:Name="NavUpdates" Style="{StaticResource NavButton}" Content="Updates"/>
@@ -2024,6 +2037,19 @@ $xaml = @'
             <Button x:Name="BtnHomeTweaks" Style="{StaticResource GhostButton}" Content="Open" Grid.Column="1" Margin="0,0,0,0"/>
           </Grid>
         </Border>
+        <Border Background="#232336" CornerRadius="10" Padding="18,14,18,14" Margin="0,0,0,12">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="Privacy" FontSize="12" Foreground="#9A9AB0"/>
+              <TextBlock x:Name="HomePrivacyCount" Text="35 privacy settings selected" FontSize="16" FontWeight="SemiBold" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button x:Name="BtnHomePrivacy" Style="{StaticResource GhostButton}" Content="Open" Grid.Column="1" Margin="0,0,0,0"/>
+          </Grid>
+        </Border>
         <Border Background="#232336" CornerRadius="10" Padding="18,14,18,14" Margin="0,0,0,20">
           <Grid>
             <Grid.ColumnDefinitions>
@@ -2083,6 +2109,26 @@ $xaml = @'
           <Button x:Name="BtnTweaksNone" Style="{StaticResource GhostButton}" Content="Clear"/>
           <Button x:Name="BtnTweaksPreview" Style="{StaticResource GhostButton}" Content="Preview"/>
           <Button x:Name="BtnTweaksRun" Style="{StaticResource AccentButton}" Content="Apply Selected"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- Privacy -->
+      <Grid x:Name="PanelPrivacy" Grid.Row="0" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Privacy — permissions, Windows &amp; Edge" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="O&amp;O-style privacy settings, grouped by area. Flip a switch to turn a setting on. Most changes need a restart to take effect." FontSize="12" Foreground="#9A9AB0" Margin="0,28,0,12" TextWrapping="Wrap"/>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="ListPrivacy" Margin="0,0,8,0"/>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+          <Button x:Name="BtnPrivacyAll" Style="{StaticResource GhostButton}" Content="Select All"/>
+          <Button x:Name="BtnPrivacyNone" Style="{StaticResource GhostButton}" Content="Clear"/>
+          <Button x:Name="BtnPrivacyPreview" Style="{StaticResource GhostButton}" Content="Preview"/>
+          <Button x:Name="BtnPrivacyRun" Style="{StaticResource AccentButton}" Content="Apply Selected"/>
         </StackPanel>
       </Grid>
 
@@ -2486,6 +2532,7 @@ function New-InstallSectionHeader {
 }
 $script:DebloatToggles = @()
 $script:TweakToggles = @()
+$script:PrivacyToggles = @()
 $script:InstallToggles = @()
 $script:DiscordToggles = @()
 
@@ -2496,10 +2543,13 @@ function Update-HomeCounts {
     else { $d = @($script:DebloatApps | Where-Object { $_.Safe }).Count }
     if ($script:TweakToggles.Count -gt 0) { $t = @($script:TweakToggles | Where-Object { $_.IsChecked }).Count }
     else { $t = @($script:Tweaks | Where-Object { $_.Checked }).Count }
+    if ($script:PrivacyToggles.Count -gt 0) { $p = @($script:PrivacyToggles | Where-Object { $_.IsChecked }).Count }
+    else { $p = @($script:PrivacyTweaks | Where-Object { $_.Checked }).Count }
     if ($script:InstallToggles.Count -gt 0) { $i = @($script:InstallToggles | Where-Object { $_.IsChecked }).Count }
     else { $i = @($script:InstallApps | Where-Object { $_.Checked }).Count }
     $window.FindName('HomeDebloatCount').Text = "$d apps selected for removal"
     $window.FindName('HomeTweaksCount').Text = "$t tweaks selected"
+    $window.FindName('HomePrivacyCount').Text = "$p privacy settings selected"
     $window.FindName('HomeInstallCount').Text = "$i apps selected to install"
 }
 
@@ -2508,7 +2558,7 @@ function Update-HomeCounts {
 # Epic game scan was the slowest part of launching WinSlim. Each list
 # is now built the first time you open its page, not at startup.
 # Show-Panel calls the right builder; the flags stop it running twice.
-$script:ListsBuilt = @{ Debloat = $false; Tweaks = $false; Install = $false; Discord = $false; GameBoost = $false; Extreme = $false }
+$script:ListsBuilt = @{ Debloat = $false; Tweaks = $false; Privacy = $false; Install = $false; Discord = $false; GameBoost = $false; Extreme = $false }
 
 function Build-DebloatList {
     if ($script:ListsBuilt.Debloat) { return }
@@ -2533,6 +2583,28 @@ function Build-TweaksList {
         $row.Toggle.Add_Unchecked({ Update-HomeCounts })
         $script:TweakToggles += $row.Toggle
         [void]$listTweaks.Children.Add($row.Card)
+    }
+}
+
+function Build-PrivacyList {
+    if ($script:ListsBuilt.Privacy) { return }
+    $script:ListsBuilt.Privacy = $true
+    $listPrivacy = $window.FindName('ListPrivacy')
+    $privacyHeaders = @{
+        'app-camera-off'    = 'App permissions'
+        'spotlight-off'     = 'Windows'
+        'sync-off'          = 'Sync'
+        'edge-tracking-off' = 'Edge'
+    }
+    foreach ($t in $script:PrivacyTweaks) {
+        if ($privacyHeaders.ContainsKey($t.Id)) {
+            [void]$listPrivacy.Children.Add((New-InstallSectionHeader -Title $privacyHeaders[$t.Id]))
+        }
+        $row = New-ToggleRow -Title $t.Name -Detail '' -Checked $t.Checked
+        $row.Toggle.Add_Checked({ Update-HomeCounts })
+        $row.Toggle.Add_Unchecked({ Update-HomeCounts })
+        $script:PrivacyToggles += $row.Toggle
+        [void]$listPrivacy.Children.Add($row.Card)
     }
 }
 
@@ -3691,6 +3763,7 @@ $panels = @{
     Home    = $window.FindName('PanelHome')
     Debloat = $window.FindName('PanelDebloat')
     Tweaks  = $window.FindName('PanelTweaks')
+    Privacy = $window.FindName('PanelPrivacy')
     Install = $window.FindName('PanelInstall')
     Discord = $window.FindName('PanelDiscord')
     Updates = $window.FindName('PanelUpdates')
@@ -3705,6 +3778,7 @@ $navButtons = @{
     Home    = $window.FindName('NavHome')
     Debloat = $window.FindName('NavDebloat')
     Tweaks  = $window.FindName('NavTweaks')
+    Privacy = $window.FindName('NavPrivacy')
     Install = $window.FindName('NavInstall')
     Discord = $window.FindName('NavDiscord')
     Updates = $window.FindName('NavUpdates')
@@ -3732,6 +3806,7 @@ function Show-Panel {
     switch ($Name) {
         'Debloat' { Build-DebloatList }
         'Tweaks' { Build-TweaksList }
+        'Privacy' { Build-PrivacyList }
         'Install' { Build-InstallList }
         'Discord' { Build-DiscordList }
         'GameBoost' { Build-GameBoostLists }
@@ -3755,6 +3830,7 @@ if (-not $script:IsAdmin) {
     $adminLabel.Foreground = Convert-Brush '#EF4444'
     $window.FindName('BtnDebloatRun').IsEnabled = $false
     $window.FindName('BtnTweaksRun').IsEnabled = $false
+    $window.FindName('BtnPrivacyRun').IsEnabled = $false
     $window.FindName('BtnInstallRun').IsEnabled = $false
     $window.FindName('BtnRestore').IsEnabled = $false
     $window.FindName('BtnHomeRestore').IsEnabled = $false
@@ -3811,6 +3887,7 @@ function Update-DiscordStats {
 $window.FindName('NavHome').Add_Click({ Show-Panel 'Home' })
 $window.FindName('NavDebloat').Add_Click({ Show-Panel 'Debloat' })
 $window.FindName('NavTweaks').Add_Click({ Show-Panel 'Tweaks' })
+$window.FindName('NavPrivacy').Add_Click({ Show-Panel 'Privacy' })
 $window.FindName('NavInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('NavDiscord').Add_Click({ Show-Panel 'Discord' })
 $window.FindName('NavLog').Add_Click({ Show-Panel 'Log' })
@@ -3916,6 +3993,7 @@ $window.FindName('BtnPerfClear').Add_Click({
 })
 $window.FindName('BtnHomeDebloat').Add_Click({ Show-Panel 'Debloat' })
 $window.FindName('BtnHomeTweaks').Add_Click({ Show-Panel 'Tweaks' })
+$window.FindName('BtnHomePrivacy').Add_Click({ Show-Panel 'Privacy' })
 $window.FindName('BtnHomeInstall').Add_Click({ Show-Panel 'Install' })
 $window.FindName('BtnRestore').Add_Click({ Invoke-RestorePoint })
 $window.FindName('BtnHomeRestore').Add_Click({ Invoke-RestorePoint })
@@ -4002,6 +4080,38 @@ $window.FindName('BtnTweaksRun').Add_Click({
     Update-UndoButton
     if ($backupFile) { $statusLabel.Text = "Done — $n tweak(s) applied. Backup saved; Undo on Home reverts it. Some changes need a restart." }
     else { $statusLabel.Text = "Done — $n tweak(s) applied. Some changes need a restart." }
+})
+
+$window.FindName('BtnPrivacyAll').Add_Click({ Set-TogglesChecked $script:PrivacyToggles $true })
+$window.FindName('BtnPrivacyNone').Add_Click({ Set-TogglesChecked $script:PrivacyToggles $false })
+$window.FindName('BtnPrivacyPreview').Add_Click({
+    Show-Panel 'Log'
+    for ($i = 0; $i -lt $script:PrivacyToggles.Count; $i++) {
+        if ($script:PrivacyToggles[$i].IsChecked) {
+            Apply-Tweak -Id $script:PrivacyTweaks[$i].Id -DryRun
+        }
+    }
+    Write-Log 'preview done — nothing was changed'
+    $statusLabel.Text = 'Preview done — see the Log tab.'
+})
+$window.FindName('BtnPrivacyRun').Add_Click({
+    Show-Panel 'Log'
+    $n = 0
+    for ($i = 0; $i -lt $script:PrivacyToggles.Count; $i++) {
+        if ($script:PrivacyToggles[$i].IsChecked) {
+            $tweakId = $script:PrivacyTweaks[$i].Id
+            try { Apply-Tweak -Id $tweakId }
+            catch { Write-Log "failed to apply tweak $tweakId - $($_.Exception.Message)" 'WARN' }
+            $n++
+            $statusLabel.Text = "Applied $n privacy setting(s)..."
+            Pump-UI
+        }
+    }
+    Write-Log "privacy done ($n selected)"
+    $backupFile = Save-WinSlimBackup
+    Update-UndoButton
+    if ($backupFile) { $statusLabel.Text = "Done — $n privacy setting(s) applied. Backup saved; Undo on Home reverts it. Some changes need a restart." }
+    else { $statusLabel.Text = "Done — $n privacy setting(s) applied. Some changes need a restart." }
 })
 
 $window.FindName('BtnInstallAll').Add_Click({ Set-TogglesChecked $script:InstallToggles $true })
