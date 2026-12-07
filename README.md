@@ -67,6 +67,8 @@ WinSlim prints a big magenta **WIN** banner in the PowerShell console while the 
 
 One-liner (using the raw URL from this repo):
 
+**Note:** the one-liner runs WinSlim immediately — download the file first if you want Preview before Run.
+
 ```powershell
 irm https://raw.githubusercontent.com/xi3ju/winslim/main/WinSlim.ps1 | iex
 ```
