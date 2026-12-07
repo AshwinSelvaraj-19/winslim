@@ -1,5 +1,13 @@
 # WinSlim — Windows 10 / 11 Debloat & Tweaks Tool
 
+## Contents
+- [What it does](#what-it-does)
+- [How to run it](#how-to-run-it)
+- [Undo](#undo)
+- [Safety](#safety)
+- [Verified so far](#verified-so-far)
+- [The FPS pack](#the-fps-pack)
+
 A single-file PowerShell tool with a dark, modern window: a sidebar
 (Home, Debloat, Tweaks, Privacy, Install, Discord, Updates, Performance,
 Game Boost, Extreme Debloat, Hardware, Health Check, Log) and toggle switches for everything.
