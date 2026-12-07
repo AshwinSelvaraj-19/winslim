@@ -86,7 +86,7 @@ WinSlim records the original value of everything it changes, so you can put it b
 ## Safety
 
 - Must run as Administrator — it tells you if you are not, and disables the Run buttons.
-- **Create a restore point before you change anything** (button at the top).
+- **Create a restore point before you change anything** (Home tab → Create Restore Point).
 - Every action checks first (an app that is already gone is skipped), so running WinSlim twice is safe.
 - Nothing is downloaded except the apps you choose on the Install tab (via winget).
 - Removed apps can be reinstalled from the Microsoft Store; use Undo (Home tab) to revert tweaks and services.
