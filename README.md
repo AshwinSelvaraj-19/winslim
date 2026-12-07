@@ -129,3 +129,8 @@ WinSlim keeps a live log of everything it does on the **Log** tab. The same log 
 `%TEMP%\WinSlim\winslim-<date>-<time>.log`
 
 If something goes wrong, that file has the full record of the run, including crash details when the crash trap catches one.
+
+## Removing WinSlim
+
+WinSlim is a single `WinSlim.ps1` file with no install, so removing it is just deleting the file. To revert the changes it made first, use Undo Last Changes on the Home tab.
+
