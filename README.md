@@ -133,7 +133,7 @@ responsiveness entry skips that key.
 
 Local PowerShell tool, no network calls of its own (only winget, when you choose
 to install something). No account or sign-in needed. What applies: idempotent actions (safe to re-run),
-logging of every action, restore point before changes, no silent failures
+logging of every action, restore point before changes (click Create Restore Point first), no silent failures
 (warnings are logged). What does not apply: rate limiting / circuit breaker /
 queues — there is no service to call; CI/Docker do not fit a one-file
 Windows GUI script.
