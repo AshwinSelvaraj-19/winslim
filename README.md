@@ -1,12 +1,27 @@
 # WinSlim — Windows 10 / 11 Debloat & Tweaks Tool
 
 ## Contents
+- [Requirements](#requirements)
 - [What it does](#what-it-does)
 - [How to run it](#how-to-run-it)
 - [Undo](#undo)
 - [Safety](#safety)
 - [Verified so far](#verified-so-far)
 - [The FPS pack](#the-fps-pack)
+- [Tracen note](#tracen-note)
+- [What WinSlim never touches](#what-winslim-never-touches)
+- [Log file](#log-file)
+- [Removing WinSlim](#removing-winslim)
+- [Running WinSlim from the one-liner](#running-winslim-from-the-one-liner)
+- [Preview (dry run)](#preview-dry-run)
+- [Creating a restore point](#creating-a-restore-point)
+- [What the Game Boost page does](#what-the-game-boost-page-does)
+- [What the Discord page does](#what-the-discord-page-does)
+- [What the Performance page does](#what-the-performance-page-does)
+- [What the Privacy page does](#what-the-privacy-page-does)
+- [What the Updates page does](#what-the-updates-page-does)
+- [How to use the Install tab](#how-to-use-the-install-tab)
+- [How to report an issue](#how-to-report-an-issue)
 
 A single-file PowerShell tool with a dark, modern window: a sidebar
 (Home, Debloat, Tweaks, Privacy, Install, Discord, Updates, Performance,
