@@ -195,3 +195,10 @@ GPU shows N/A if the driver does not report it. Clear wipes the graphs and both 
 The Privacy page has 57 switches, grouped by area — App permissions (camera, microphone, contacts, calendar and more), Windows, Sync and Edge. Turning a switch on means WinSlim will apply that privacy setting when you click Apply Selected.
 
 35 switches are on by default. The risky ones are off by default, so they are not applied unless you turn them on deliberately. Use Preview first to see exactly what will change, then click Apply Selected to apply only the switches you turned on.
+
+
+## What the Updates page does
+
+The Updates page offers three Windows Update profiles, and shows your current Windows Update status at the top. Recommended defers feature updates for 365 days and quality updates for 4 days, excludes driver updates, and notifies you before a restart. It needs Windows Pro, Enterprise or Education for the deferral to apply.
+
+Default removes the policies WinSlim set and restores the Windows Update service to Manual, with its scheduled tasks re-enabled. Disable stops and disables the Windows Update service, disables its scheduled tasks and clears the update download cache — with it on, security updates will not install. Use Preview first to see what each profile will change before you apply it.
