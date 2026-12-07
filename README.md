@@ -161,3 +161,14 @@ Before you run WinSlim, create a restore point. On the Home tab, click **Create 
 You can also do it in Windows itself: search "Create a restore point", then click Create.
 
 A restore point is the only way to bring back removed apps — WinSlim's Undo cannot restore apps that were removed.
+
+
+## What the Game Boost page does
+
+The Game Boost page has three actions:
+
+- **PreGame** — prepares a chosen game: sets game apps to High priority and CPU affinity, and suspends chosen background apps for the chosen game.
+- **QuickBoost** — boosts without choosing a game first; it does not suspend apps for a chosen game.
+- **Restore** — undoes the boost when you are done playing.
+
+If WinSlim cannot find a game, the page shows a "no game detected" placeholder instead of a game list.
