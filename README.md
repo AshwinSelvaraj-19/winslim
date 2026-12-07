@@ -8,9 +8,11 @@ Pick what you want, click Run, and it does it — with a log of everything.
 WinSlim prints a big magenta **WIN** banner in the PowerShell console while the window loads (v10.6, double size so it reads clearly on a fullscreen console), then the dark sidebar window opens. The console stays open behind WinSlim while it runs — that's normal, it is the window WinSlim runs inside.
 
 ## Requirements
+
 - Windows 10 or Windows 11
-- Run as Administrator — WinSlim disables the Run buttons if you are not admin
-- PowerShell — Windows PowerShell or PowerShell 7
+- PowerShell 5.1 or PowerShell 7
+- Run as Administrator — WinSlim tells you if you are not, and disables the Run buttons
+- No install needed — it is a single `WinSlim.ps1` file
 
 ## What it does
 
