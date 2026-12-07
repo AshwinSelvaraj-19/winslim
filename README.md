@@ -56,6 +56,8 @@ One-liner (using the raw URL from this repo):
 irm https://raw.githubusercontent.com/xi3ju/winslim/main/WinSlim.ps1 | iex
 ```
 
+If the window doesn't open, check the latest log in `%TEMP%\WinSlim\` — v10.4 and later write the full error there instead of showing a one-line console error.
+
 ## Undo
 
 WinSlim records the original value of everything it changes, so you can put it back.
