@@ -115,3 +115,7 @@ logging of every action, restore point before changes, no silent failures
 (warnings are logged). What does not apply: rate limiting / circuit breaker /
 queues — there is no service to call; CI/Docker do not fit a one-file
 Windows GUI script.
+
+## Reporting issues
+
+If WinSlim crashes or a toggle doesn't work, include the log file from `%TEMP%\WinSlim\` and the WinSlim version from the console banner. Run Preview first and note which tab you were on.
