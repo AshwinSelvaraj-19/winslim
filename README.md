@@ -115,3 +115,9 @@ logging of every action, restore point before changes, no silent failures
 (warnings are logged). What does not apply: rate limiting / circuit breaker /
 queues — there is no service to call; CI/Docker do not fit a one-file
 Windows GUI script.
+
+## What WinSlim never touches
+
+WinSlim never touches Defender, Firewall, Windows Update, audio, or the page file.
+
+Even Extreme Debloat leaves these alone — it only lists third-party scheduled tasks and optional Windows features for review, and never deletes them.
