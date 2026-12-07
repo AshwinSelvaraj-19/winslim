@@ -83,7 +83,7 @@ If the window doesn't open, check the latest log in `%TEMP%\WinSlim\` — v10.4 
 WinSlim records the original value of everything it changes, so you can put it back.
 
 - **How it works:** every time you click Remove / Apply, WinSlim first saves the original registry values, service startup types, DNS servers, power plan and HPET setting into a backup file (`%TEMP%\WinSlim\backup-<date>-<time>.json`). Then it makes the changes.
-- **To undo:** Home tab → **Undo Last Changes**. It restores the latest backup and tells you in the Log what it put back and what it skipped.
+- **To undo:** Home tab → **Undo Last Changes**. It restores the latest backup only and tells you in the Log what it put back and what it skipped.
 - **What undo restores:** registry tweaks, services (startup type + running state), DNS servers, power plan, HPET, memory compression. Update profiles too: the registry values a profile sets or removes, and the Windows Update service startup type, are backed up and restored by Undo.
 - **What undo does NOT restore:** removed apps — those need a reinstall from the Microsoft Store (Undo lists exactly which ones to reinstall), and deleted files — temp files, Update cache and the Recycle Bin are gone for good. Update-profile scheduled tasks are also not in the backup: use the Updates tab's **Windows Default** profile to re-enable them (that is the undo for the Recommended and Disable profiles). Deleted downloaded update files cannot be restored either — Windows re-downloads them later.
 - **Restore Point is separate:** the Create Restore Point button is still there and still worth clicking first — it's Windows' own safety net, on top of Undo. Use Restore Point for a full system rollback, and Undo for reversing just WinSlim's last changes.
