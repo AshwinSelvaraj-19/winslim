@@ -132,7 +132,7 @@ responsiveness entry skips that key.
 ## Tracen note
 
 Local PowerShell tool, no network calls of its own (only winget, when you choose
-to install something). What applies: idempotent actions (safe to re-run),
+to install something). No account or sign-in needed. What applies: idempotent actions (safe to re-run),
 logging of every action, restore point before changes, no silent failures
 (warnings are logged). What does not apply: rate limiting / circuit breaker /
 queues — there is no service to call; CI/Docker do not fit a one-file
