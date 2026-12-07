@@ -119,7 +119,7 @@ WinSlim records the original value of everything it changes, so you can put it b
 ## The FPS pack (Downloads.rar, 2026-12-05)
 
 A 14-file Windows 10 FPS-optimization pack was shared; 11 files were read
-and verified clean (no malware — only registry/power tweaks), and their exact
+and verified clean (no malware — only registry/power tweaks; the 3 damaged files could not be checked), and their exact
 values were folded into the Tweaks tab above. Three files were left OUT because
 the archive is damaged there and their contents could not be read: Disable
 HIPM/DIPM HDD Parking, Disable USB Idle, and Disable Network Throttling. (The
