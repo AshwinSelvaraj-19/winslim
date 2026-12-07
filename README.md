@@ -63,7 +63,7 @@ WinSlim prints a big magenta **WIN** banner in the PowerShell console while the 
 **Safe order first:** Create Restore Point, then Preview, then Run — don't Run before Preview.
 
 1. Copy `WinSlim.ps1` to your Windows PC.
-2. Right-click it → **Run with PowerShell**, or open PowerShell **as Administrator** and run `.\WinSlim.ps1`.
+2. Right-click it → **Run as administrator**, or open PowerShell **as Administrator** and run `.\WinSlim.ps1`.
 3. Click **Create Restore Point** first.
 4. Click **Preview** on any tab to see what WOULD happen, without changing anything.
 5. Tick what you want, click the Run button on that tab.
