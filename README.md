@@ -1,5 +1,7 @@
 # WinSlim — Windows 10 / 11 Debloat & Tweaks Tool
 
+Current version: v10.6 (2026-12-06).
+
 ## Contents
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
