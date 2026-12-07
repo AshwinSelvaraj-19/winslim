@@ -120,3 +120,4 @@ Windows GUI script.
 
 WinSlim never touches Defender, Firewall, Windows Update, audio, or the page file.
 
+Even Extreme Debloat leaves these alone — it only lists third-party scheduled tasks and optional Windows features for review, and never deletes them.
