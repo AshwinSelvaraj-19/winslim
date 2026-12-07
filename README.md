@@ -30,7 +30,7 @@ A single-file PowerShell tool with a dark, modern window: a sidebar
 Game Boost, Extreme Debloat, Hardware, Health Check, Log) and toggle switches for everything.
 Pick what you want, click Run, and it does it — with a log of everything.
 
-WinSlim prints a big magenta **WIN** banner in the PowerShell console while the window loads (v10.6, double size so it reads clearly on a fullscreen console), then the dark sidebar window opens. The console stays open behind WinSlim while it runs — that's normal, it is the window WinSlim runs inside.
+WinSlim prints a big magenta **WIN** banner in the PowerShell console while the window loads (double size so it reads clearly on a fullscreen console), then the dark sidebar window opens. The console stays open behind WinSlim while it runs — that's normal, it is the window WinSlim runs inside.
 
 ## Requirements
 
