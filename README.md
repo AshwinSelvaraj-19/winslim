@@ -202,3 +202,10 @@ The Privacy page has 57 switches, grouped by area — App permissions (camera, m
 The Updates page offers three Windows Update profiles, and shows your current Windows Update status at the top. Recommended defers feature updates for 365 days and quality updates for 4 days, excludes driver updates, and notifies you before a restart. It needs Windows Pro, Enterprise or Education for the deferral to apply.
 
 Default removes the policies WinSlim set and restores the Windows Update service to Manual, with its scheduled tasks re-enabled. Disable stops and disables the Windows Update service, disables its scheduled tasks and clears the update download cache — with it on, security updates will not install. Use Preview first to see what each profile will change before you apply it.
+
+
+## How to use the Install tab
+
+The Install tab lists 31 apps in 8 categories, installed through winget. Tick the apps you want — Visual Studio Code, Git, 7-Zip and Windows Terminal are already ticked — then click Install Selected. Select All and Clear change all the ticks at once.
+
+Use Preview first to see which apps will be installed. WinSlim needs winget (from the Microsoft Store's App Installer) to install anything; if winget is not found, it logs a warning and installs nothing.
