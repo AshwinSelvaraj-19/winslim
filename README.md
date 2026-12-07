@@ -38,7 +38,7 @@ WinSlim prints a big magenta **WIN** banner in the PowerShell console while the 
 | **Extreme Debloat** | One group at a time: startup manager, extra services, storage cleanup, and an Advanced Review that only lists third-party scheduled tasks and optional Windows features — it never deletes them. Never touches Defender, Firewall, Windows Update, audio, or the page file. |
 | **Hardware** | Hardware Monitor: GPU temp + VRAM via nvidia-smi (N/A without an NVIDIA GPU), CPU temp via thermal zone, SSD health + wear via Storage Reliability Counter, battery wear from design vs full charge. |
 | **Health Check** | One-button check: GPU driver, Windows Update, SSD free space + TRIM, Game Mode, HAGS, power plan, page file, RAM free, disk health — green / red per item. |
-| **Log** | Live log of everything the tool did. Also saved to `%TEMP%\WinSlim\winslim-<date>-<time>.log`. |
+| **Log** | Live log of everything the tool did. Also saved to `%TEMP%\WinSlim\winslim-<date>-<time>.log`. Open it from the Log tab if the window closes unexpectedly. |
 
 ## How to run it
 
