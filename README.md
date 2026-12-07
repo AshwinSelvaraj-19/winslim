@@ -38,6 +38,7 @@ WinSlim prints a big magenta **WIN** banner in the PowerShell console while the 
 - PowerShell 5.1 or PowerShell 7
 - Run as Administrator — WinSlim tells you if you are not, and disables the Run buttons
 - No install needed — it is a single `WinSlim.ps1` file
+- Internet: only needed for winget installs on the Install tab
 
 ## What it does
 
