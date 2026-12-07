@@ -237,4 +237,4 @@ Use Preview first to see which apps will be installed. WinSlim needs winget (fro
 
 If something goes wrong, open the Issues tab on this repository and click New issue. Describe what you were doing, what you expected to happen, and what happened instead.
 
-Include the WinSlim version shown in the window title, and the log file if there is one — see "Log file location" above. That gives enough detail to reproduce the problem.
+Include the WinSlim version shown in the window title, the log file if there is one — see "Log file location" above — and your Windows version (10 or 11). That gives enough detail to reproduce the problem.
