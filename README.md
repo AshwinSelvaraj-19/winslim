@@ -121,3 +121,11 @@ Windows GUI script.
 WinSlim never touches Defender, Firewall, Windows Update, audio, or the page file.
 
 Even Extreme Debloat leaves these alone — it only lists third-party scheduled tasks and optional Windows features for review, and never deletes them.
+
+## Log file
+
+WinSlim keeps a live log of everything it does on the **Log** tab. The same log is also saved to a file:
+
+`%TEMP%\WinSlim\winslim-<date>-<time>.log`
+
+If something goes wrong, that file has the full record of the run, including crash details when the crash trap catches one.
