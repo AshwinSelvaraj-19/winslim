@@ -84,7 +84,7 @@ WinSlim records the original value of everything it changes, so you can put it b
 - v5 Discord tab tested on the sandbox with a fake Discord install: settings.json edits (HARDWARE_ACCELERATION + OPEN_ON_STARTUP → false, other keys preserved), all 3 cache folders deleted, backup JSON written, and Undo restoring the original settings.json. Also fixed a real StrictMode bug found by that test: Add-MiscBackup read a possibly-missing hashtable key as a property and threw, silently skipping the backup (and the tweak) on the second command-based tweak — now dedupes with ContainsKey. The Discord tab itself (WPF render, real Discord on Windows) still needs one run on her PC.
 - Two real bugs found and fixed during testing: (1) `$keys.Count` throws under StrictMode when no service key matches — now `@($keys).Count`; (2) `Set-ItemProperty` cannot write a DWORD above 0x7FFFFFFF, so NetworkThrottlingIndex (0xFFFFFFFF) goes through the .NET registry API.
 - One failure in one tweak no longer stops the rest — each item is wrapped so a failure is logged and the run continues.
-- **Not yet tested on real Windows** — the new dark window (WPF) needs one run on a Windows 10/11 PC to confirm it renders and the toggles work. Run Preview first. (v1's plain window did run on Pooja's PC on 2026-12-05 and worked — the new look is the only untested part.)
+- **Real Windows testing:** v10.5 and v10.6 were run on real Windows (see above) — the dark window renders and the toggles work. Run Preview first on a new version.
 
 ## The FPS pack (Downloads.rar, 2026-12-05)
 
