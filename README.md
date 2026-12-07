@@ -145,3 +145,10 @@ irm https://raw.githubusercontent.com/xi3ju/winslim/main/WinSlim.ps1 | iex
 ```
 
 It downloads `WinSlim.ps1` and runs it directly. Before you run it, create a restore point, and run Preview first — Preview shows what WinSlim will change and asks before it makes any changes.
+
+
+## Preview (dry run)
+
+Before WinSlim changes anything, run Preview first. Preview shows exactly which apps, services, tasks and tweaks it will change, and then asks before it makes any changes — Preview itself changes nothing.
+
+Use it to check what is selected before you click Run, especially the first time you use WinSlim.
