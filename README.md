@@ -9,7 +9,7 @@ Current version: v10.6 (2026-12-06).
 - [Undo](#undo)
 - [Safety](#safety)
 - [Verified so far](#verified-so-far)
-- [The FPS pack](#the-fps-pack)
+- [The FPS pack](#the-fps-pack-downloadsrar-2026-12-05)
 - [Tracen note](#tracen-note)
 - [What WinSlim never touches](#what-winslim-never-touches)
 - [Log file](#log-file)
