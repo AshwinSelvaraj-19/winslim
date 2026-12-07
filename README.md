@@ -152,3 +152,12 @@ It downloads `WinSlim.ps1` and runs it directly. Before you run it, create a res
 Before WinSlim changes anything, run Preview first. Preview shows exactly which apps, services, tasks and tweaks it will change, and then asks before it makes any changes — Preview itself changes nothing.
 
 Use it to check what is selected before you click Run, especially the first time you use WinSlim.
+
+
+## Creating a restore point
+
+Before you run WinSlim, create a restore point. On the Home tab, click **Create Restore Point** — it is Windows' own safety net, separate from WinSlim's Undo.
+
+You can also do it in Windows itself: search "Create a restore point", then click Create.
+
+A restore point is the only way to bring back removed apps — WinSlim's Undo cannot restore apps that were removed.
