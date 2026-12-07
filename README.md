@@ -209,3 +209,10 @@ Default removes the policies WinSlim set and restores the Windows Update service
 The Install tab lists 31 apps in 8 categories, installed through winget. Tick the apps you want — Visual Studio Code, Git, 7-Zip and Windows Terminal are already ticked — then click Install Selected. Select All and Clear change all the ticks at once.
 
 Use Preview first to see which apps will be installed. WinSlim needs winget (from the Microsoft Store's App Installer) to install anything; if winget is not found, it logs a warning and installs nothing.
+
+
+## How to report an issue
+
+If something goes wrong, open the Issues tab on this repository and click New issue. Describe what you were doing, what you expected to happen, and what happened instead.
+
+Include the WinSlim version shown in the window title, and the log file if there is one — see "Log file location" above. That gives enough detail to reproduce the problem.
