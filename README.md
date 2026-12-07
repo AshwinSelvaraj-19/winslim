@@ -188,3 +188,10 @@ The Performance page shows live CPU, RAM, GPU and Disk graphs, updating every se
 Take a Before snapshot before you run Debloat or Tweaks, then take an After snapshot afterwards. WinSlim shows the difference (After minus Before) for CPU, RAM, free RAM, GPU, disk and process count, so you can see what changed instead of guessing.
 
 GPU shows N/A if the driver does not report it. Clear wipes the graphs and both snapshots.
+
+
+## What the Privacy page does
+
+The Privacy page has 57 switches, grouped by area — App permissions (camera, microphone, contacts, calendar and more), Windows, Sync and Edge. Turning a switch on means WinSlim will apply that privacy setting when you click Apply Selected.
+
+35 switches are on by default. The risky ones are off by default, so they are not applied unless you turn them on deliberately. Use Preview first to see exactly what will change, then click Apply Selected to apply only the switches you turned on.
