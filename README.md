@@ -172,3 +172,10 @@ The Game Boost page has three actions:
 - **Restore** — undoes the boost when you are done playing.
 
 If WinSlim cannot find a game, the page shows a "no game detected" placeholder instead of a game list.
+
+
+## What the Discord page does
+
+Discord is Electron — a browser in disguise — so it will never be tiny, but the Discord page trims it down. It kills Discord's background hogs (Updater, Crashpad, GPU cache, Cache and Code Cache), disables its auto-start, and lets you delete its caches for Discord, Canary and PTB.
+
+The tweaks reduce its CPU usage in particular.
