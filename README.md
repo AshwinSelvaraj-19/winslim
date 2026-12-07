@@ -179,3 +179,12 @@ If WinSlim cannot find a game, the page shows a "no game detected" placeholder i
 Discord is Electron — a browser in disguise — so it will never be tiny, but the Discord page trims it down. It kills Discord's background hogs (Updater, Crashpad, GPU cache, Cache and Code Cache), disables its auto-start, and lets you delete its caches for Discord, Canary and PTB.
 
 The tweaks reduce its CPU usage in particular.
+
+
+## What the Performance page does
+
+The Performance page shows live CPU, RAM, GPU and Disk graphs, updating every second and keeping the last 60 seconds, only while the page is open. Click Start Live to start the graphs, and Stop Live to stop them.
+
+Take a Before snapshot before you run Debloat or Tweaks, then take an After snapshot afterwards. WinSlim shows the difference (After minus Before) for CPU, RAM, free RAM, GPU, disk and process count, so you can see what changed instead of guessing.
+
+GPU shows N/A if the driver does not report it. Clear wipes the graphs and both snapshots.
