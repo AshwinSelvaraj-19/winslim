@@ -134,3 +134,14 @@ If something goes wrong, that file has the full record of the run, including cra
 
 WinSlim is a single `WinSlim.ps1` file with no install, so removing it is just deleting the file. To revert the changes it made first, use Undo Last Changes on the Home tab.
 
+
+
+## Running WinSlim from the one-liner
+
+You do not need to download a file first. Open PowerShell as Administrator (right-click PowerShell → Run as Administrator), then paste this one-liner and press Enter:
+
+```powershell
+irm https://raw.githubusercontent.com/xi3ju/winslim/main/WinSlim.ps1 | iex
+```
+
+It downloads `WinSlim.ps1` and runs it directly. Before you run it, create a restore point, and run Preview first — Preview shows what WinSlim will change and asks before it makes any changes.
